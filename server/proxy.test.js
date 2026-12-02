@@ -133,3 +133,18 @@ test('simultaneous requests share one upstream call', async () => {
   await Promise.all([get('/api/tmdb/tv/top_rated'), get('/api/tmdb/tv/top_rated')]);
   expect(up.calls).toHaveLength(1);
 });
+
+test('weather cities are requested one at a time', async () => {
+  let active = 0;
+  let peak = 0;
+  const up = fakeUpstream(async () => {
+    peak = Math.max(peak, ++active);
+    await new Promise(r => setTimeout(r, 10));
+    active -= 1;
+    return json({ days: [{}] });
+  });
+  ctx = await startApp({ fetchImpl: up.fetchImpl });
+  await get('/api/weather');
+  expect(up.calls).toHaveLength(5);
+  expect(peak).toBe(1);
+});

@@ -73,18 +73,18 @@ function proxyRouter({ env, fetchImpl, log }) {
     env[name] ? next() : res.status(503).json({ error: 'Service not configured', request_id: req.id });
 
   router.get('/api/weather', weatherLimit, needs('WEATHER_API_KEY'), (req, res) =>
-    respond(req, res, 'weather', 30 * MINUTE, async () => ({
-      cities: await Promise.all(
-        CITIES.map(async city => {
-          const data = await getJson(
-            `https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${encodeURIComponent(city.name)}/today?unitGroup=us&include=days&contentType=json&key=${encodeURIComponent(env.WEATHER_API_KEY)}`
-          );
-          const day = data.days?.[0] || {};
-          const { tempmax, tempmin, temp, conditions, icon } = day;
-          return { display: city.display, state: city.state, timezone: data.timezone, tempmax, tempmin, temp, conditions, icon };
-        })
-      ),
-    }))
+    respond(req, res, 'weather', 30 * MINUTE, async () => {
+      // One at a time: the weather provider answers 429 to parallel requests on this plan.
+      const cities = [];
+      for (const city of CITIES) {
+        const data = await getJson(
+          `https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${encodeURIComponent(city.name)}/today?unitGroup=us&include=days&contentType=json&key=${encodeURIComponent(env.WEATHER_API_KEY)}`
+        );
+        const { tempmax, tempmin, temp, conditions, icon } = data.days?.[0] || {};
+        cities.push({ display: city.display, state: city.state, timezone: data.timezone, tempmax, tempmin, temp, conditions, icon });
+      }
+      return { cities };
+    })
   );
 
   function tmdb(route, build) {
