@@ -1,0 +1,27 @@
+# Example unit for the Resume backend. Install as /etc/systemd/system/resume.service.
+[Unit]
+Description=Resume site backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# A non-root user that can read the checkout.
+User=www-data
+WorkingDirectory=/var/www/resume
+# Secrets: root-owned, mode 600, outside the web root. systemd reads it before dropping privileges.
+EnvironmentFile=/etc/resume/resume.env
+Environment=NODE_ENV=production SERVER_PORT=5050 QR_DB_PATH=/var/lib/resume/qr.db
+# Creates /var/lib/resume, so the database stays outside the git checkout.
+StateDirectory=resume
+ExecStart=/usr/local/bin/node server/server.js
+# `npm ci` removes node_modules during a deploy; keep retrying until it is back.
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

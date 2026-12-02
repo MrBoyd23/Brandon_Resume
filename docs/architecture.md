@@ -80,14 +80,20 @@ The boundary renders a "Try Again" reset button and accepts a custom `fallback` 
 
 ## Express Backend
 
-Located in `server/` with its own `package.json`.
+Located in `server/`; its dependencies are in the root `package.json` (one lockfile, which the deploy installs).
+`server/app.js` builds the app, `server/server.js` loads the environment and listens on `127.0.0.1`.
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/api/resume` | GET | Generates PDF resume on-the-fly via Puppeteer |
-| `/api/contact` | POST | Contact form — sends email via SMTP (Nodemailer) |
+| `/api/health/live`, `/api/health/ready` (also `/health/*`) | GET | Liveness and readiness; `ready` names missing variables |
+| `/api/weather` | GET | Weather for five fixed cities (30-minute cache) |
+| `/api/tmdb/...` | GET | Allowlisted TMDB lookups only (10-minute cache) |
+| `/api/contact` | POST | Contact form — reCAPTCHA check, then SMTP |
 | `/q/:slug` | GET | QR code redirect with scan analytics logging |
-| `/api/qr/stats` | GET | QR scan analytics summary (human vs bot counts) |
+| `/api/qr/stats` | GET | QR scan summary; needs `Authorization: Bearer $QR_STATS_TOKEN` |
+
+API keys stay on the server: in production they come from `/etc/resume/resume.env`
+(see `deploy/resume.service.example`). Logs are one JSON object per line with a `request_id`.
 
 Additional features:
 - SQLite database (`qr.db`, WAL mode) for QR tracking
@@ -100,8 +106,9 @@ Additional features:
 | Command | Action |
 |---|---|
 | `npm start` / `npm run dev` | Vite dev server on port 3210 |
-| `npm run build` | Production build to `build/` (runs `generate-resume.js` first via `prebuild`) |
+| `npm run build` | Production build to `build/` |
 | `npm test` | Vitest test suite |
+| `npm run generate-resume` | Regenerate the committed resume PDF (first run `npx puppeteer browsers install chrome`) |
 | `npm run server` | Express backend on port 5000 |
 
 Vite config (`vite.config.mjs`):
@@ -117,7 +124,7 @@ Vite config (`vite.config.mjs`):
 - Gzip compression for text, CSS, JS, JSON, XML, SVG, woff2
 - Static assets (`/static/`): 1-year cache; images/fonts: 30-day cache
 - `index.html`: `no-cache` header
-- `/api/` and `/q/` proxied to Express backend on port 5000
+- `/api/` and `/q/` proxied to Express backend on port 5050
 - Security headers: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`
 
 ## Google Analytics
