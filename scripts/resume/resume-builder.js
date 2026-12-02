@@ -1,8 +1,8 @@
 /**
- * resume-builder.js
+ * scripts/resume/resume-builder.js
  *
  * Shared HTML template for the resume PDF.
- * Used by both generate-resume.js (static prebuild) and server/server.js (API endpoint).
+ * Used by generate-resume.js to build the committed PDF.
  *
  * Call buildResumeHTML() to get the full styled HTML string, then render with Puppeteer.
  */

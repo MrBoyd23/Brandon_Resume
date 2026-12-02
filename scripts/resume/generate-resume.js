@@ -1,9 +1,8 @@
 /**
- * generate-resume.js
+ * scripts/resume/generate-resume.js
  *
  * Generates public/Brandon_Boyd_Resume.pdf using Puppeteer.
- * Run manually:  node generate-resume.js
- * Auto-runs via: npm run build  (prebuild hook in package.json)
+ * Run with: npm run generate-resume, then commit the new PDF.
  */
 
 const puppeteer = require('puppeteer');
@@ -11,7 +10,7 @@ const path      = require('path');
 const fs        = require('fs');
 const { buildResumeHTML } = require('./resume-builder');
 
-const outPath = path.join(__dirname, 'public', 'Brandon_Boyd_Resume.pdf');
+const outPath = path.join(__dirname, '..', '..', 'public', 'Brandon_Boyd_Resume.pdf');
 
 (async () => {
   console.log('Launching browser...');

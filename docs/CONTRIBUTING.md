@@ -1,7 +1,7 @@
 # Contributing — Brandon's Resume
 
 A React 18 + Express single-page portfolio. This doc covers the conventions used
-in this repo. (Setup and run instructions live in `README.md`.)
+in this repo. (Setup and run instructions live in [`../README.md`](../README.md).)
 
 ## Commit convention — Conventional Commits
 
@@ -46,7 +46,7 @@ npm run format:check  # Prettier: verify formatting (CI-friendly)
 npm run lint:css      # Stylelint on src CSS
 ```
 
-Config: `.editorconfig`, `.prettierrc`, `.prettierignore`, `.stylelintrc.json`.
+Config: `.editorconfig`, `.prettierignore`, and the `prettier` and `stylelint` keys in `package.json`.
 
 ## Do not commit
 
