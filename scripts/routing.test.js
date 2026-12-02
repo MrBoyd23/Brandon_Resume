@@ -14,6 +14,6 @@ test.each(['/api/weather', '/api/health/ready', '/api/tmdb/search/tv?query=a', '
 });
 
 test.each(['location = /api {', 'location = /api/ {'])('nginx serves the page for `%s`', block => {
-  const conf = fs.readFileSync(new URL('../nginx.conf', import.meta.url), 'utf8');
+  const conf = fs.readFileSync(new URL('../deploy/nginx.conf', import.meta.url), 'utf8');
   expect(conf.split(block)[1]?.split('}')[0]).toContain('try_files /index.html');
 });
