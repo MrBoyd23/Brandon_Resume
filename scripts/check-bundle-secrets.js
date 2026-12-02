@@ -20,22 +20,44 @@ function files(dir) {
   });
 }
 
-// Drop comments and template-literal code samples, but keep `${...}` expressions, which are real code.
+const VITE_FLAGS = new Set(['DEV', 'PROD', 'MODE', 'SSR', 'BASE_URL']);
+
+// Blank out comments and the text of strings, keeping `${...}` expressions, which are real code.
+// Strings are matched in the same pass so that "//" or "/*" inside one cannot hide what follows.
 function codeOnly(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|\s)\/\/.*$/gm, '$1')
-    .replace(/`(?:\\[\s\S]|[^`\\])*`/g, literal => (literal.match(/(?<!\\)\$\{[^}]*\}/g) || []).join(';'));
+  return source.replace(
+    /\/\*[\s\S]*?\*\/|(?<![\\:])\/\/.*|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\[\s\S]|[^`\\])*`/g,
+    token => {
+      if (token[0] === '`') return (token.match(/(?<!\\)\$\{[^}]*\}/g) || []).join(';');
+      return token[0] === '/' ? ' ' : '""';
+    }
+  );
+}
+
+// Every file Vite reads for a production build; the process environment wins.
+function loadEnv(root, processEnv) {
+  const merged = {};
+  for (const name of ['.env', '.env.local', '.env.production', '.env.production.local']) {
+    const file = path.join(root, name);
+    if (fs.existsSync(file)) Object.assign(merged, require('dotenv').parse(fs.readFileSync(file)));
+  }
+  return { ...merged, ...processEnv };
 }
 
 function check({ srcDir, buildDir, env }) {
   const findings = [];
   for (const file of files(srcDir).filter(f => /\.(jsx?|tsx?)$/.test(f) && !/\.test\./.test(f))) {
-    for (const [, name] of codeOnly(fs.readFileSync(file, 'utf8')).matchAll(/import\.meta\.env\.(REACT_APP_\w+)/g)) {
-      if (!PUBLIC_NAMES.has(name)) findings.push(`${name} is read in ${file} but is not an approved public variable`);
+    for (const [, name] of codeOnly(fs.readFileSync(file, 'utf8')).matchAll(/import\.meta\.env(?:\.(\w+))?/g)) {
+      if (!name) {
+        findings.push(`import.meta.env is used as a whole or by index in ${file}; read one named variable instead`);
+      } else if (!PUBLIC_NAMES.has(name) && !VITE_FLAGS.has(name)) {
+        findings.push(`${name} is read in ${file} but is not an approved public variable`);
+      }
     }
   }
-  const secrets = SECRET_NAMES.flatMap(n => [n, `REACT_APP_${n}`]).filter(n => (env[n] || '').length >= 12);
+  const secrets = [
+    ...new Set([...SECRET_NAMES, ...Object.keys(env).filter(n => n.startsWith('REACT_APP_') && !PUBLIC_NAMES.has(n))]),
+  ].filter(n => (env[n] || '').length >= 12);
   for (const file of files(buildDir).filter(f => /\.(js|html|css|json|map)$/.test(f))) {
     const body = fs.readFileSync(file, 'utf8');
     for (const name of secrets) {
@@ -48,12 +70,10 @@ function check({ srcDir, buildDir, env }) {
 
 if (require.main === module) {
   const root = path.resolve(__dirname, '..');
-  const envFile = path.join(root, '.env');
-  const fromFile = fs.existsSync(envFile) ? require('dotenv').parse(fs.readFileSync(envFile)) : {};
   const findings = check({
     srcDir: path.join(root, 'src'),
     buildDir: path.join(root, 'build'),
-    env: { ...fromFile, ...process.env },
+    env: loadEnv(root, process.env),
   });
   if (findings.length) {
     console.error(`Bundle secret check failed:\n- ${findings.join('\n- ')}`);
@@ -62,4 +82,4 @@ if (require.main === module) {
   console.log('Bundle secret check passed.');
 }
 
-module.exports = { check };
+module.exports = { check, loadEnv };

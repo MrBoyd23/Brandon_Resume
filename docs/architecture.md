@@ -103,7 +103,8 @@ Additional features:
 
 Pages call the API through `src/lib/api.js`. When the static files are served from another host,
 set `REACT_APP_API_BASE` at build time and `ALLOWED_ORIGINS` on the server; `/q/:slug` visits are
-forwarded by `src/components/QrRedirect.js`. `npm run build` ends with
+forwarded by `src/components/QrRedirect.js`. `REACT_APP_API_BASE` must never be the static host
+itself (the QR forwarder would loop), and `ALLOWED_ORIGINS` must list every origin that serves the pages. `npm run build` ends with
 `scripts/check-bundle-secrets.js`, which fails the build if a secret could ship to browsers.
 
 ## Build Pipeline

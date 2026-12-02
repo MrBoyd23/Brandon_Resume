@@ -2,7 +2,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { check } = require('./check-bundle-secrets');
+const { check, loadEnv } = require('./check-bundle-secrets');
 
 function project({ src = '', built = '' }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
@@ -45,4 +45,31 @@ test('a token-shaped string in the bundle fails', () => {
 
 test('short values are not matched', () => {
   expect(check({ ...project({ built: 'port 465' }), env: { SMTP_PASS: '465' } })).toEqual([]);
+});
+
+test.each([
+  "const k = import.meta.env['REACT_APP_X_SECRET'];",
+  'const { REACT_APP_X_SECRET } = import.meta.env;',
+  'console.log(JSON.stringify(import.meta.env));',
+  'const u = "a //b"; const k = import.meta.env.REACT_APP_X_SECRET;',
+  "const g = '/api/*'; const k = import.meta.env.REACT_APP_X_SECRET; /* end */",
+])('an indirect or hidden env read fails: %s', src => {
+  expect(check({ ...project({ src }), env: {} })).toHaveLength(1);
+});
+
+test('built-in Vite flags may be read', () => {
+  expect(check({ ...project({ src: 'if (import.meta.env.DEV) go(import.meta.env.MODE);' }), env: {} })).toEqual([]);
+});
+
+test('any non-public REACT_APP_ value in the bundle fails', () => {
+  const found = check({ ...project({ built: `x="${SECRET}"` }), env: { REACT_APP_SOMETHING_ELSE: SECRET, REACT_APP_GITHUB_REPO: 'owner/repository-name' } });
+  expect(found).toHaveLength(1);
+  expect(found[0]).toContain('REACT_APP_SOMETHING_ELSE');
+});
+
+test('values are collected from every env file Vite reads', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-env-'));
+  fs.writeFileSync(path.join(root, '.env'), 'A=1\n');
+  fs.writeFileSync(path.join(root, '.env.production.local'), 'REACT_APP_HIDDEN=zzzzzzzzzzzzzzzz\n');
+  expect(loadEnv(root, {})).toMatchObject({ A: '1', REACT_APP_HIDDEN: 'zzzzzzzzzzzzzzzz' });
 });

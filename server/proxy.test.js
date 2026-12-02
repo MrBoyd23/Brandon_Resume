@@ -148,3 +148,18 @@ test('weather cities are requested one at a time', async () => {
   expect(up.calls).toHaveLength(5);
   expect(peak).toBe(1);
 });
+
+test('the weather lookup gives up before the web server does', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  let calls = 0;
+  const up = fakeUpstream(() => {
+    calls += 1;
+    vi.setSystemTime(Date.now() + 9000);
+    return json({ days: [{}] });
+  });
+  ctx = await startApp({ fetchImpl: up.fetchImpl });
+  const res = await get('/api/weather');
+  vi.useRealTimers();
+  expect(res.status).toBe(502);
+  expect(calls).toBeLessThan(5);
+});

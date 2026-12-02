@@ -18,7 +18,7 @@ const APIPage = () => {
       <h1 className={styles.heroTitle}>API Integrations</h1>
       <p className={styles.heroTagline}>
         Live REST API calls I've built — demonstrating real data consumption, error handling,
-        and performance optimizations like <code>append_to_response</code> and <code>Promise.all</code>
+        and performance optimizations like <code>append_to_response</code> and server-side caching
       </p>
       <div className={styles.heroBadges}>
         {['REST','fetch / axios','Promise.all','Visual Crossing','TMDb','JSON'].map(b => (
