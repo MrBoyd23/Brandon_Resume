@@ -2,8 +2,7 @@
 
 /* ── Wrapper ──────────────────────────────────────────────── */
 .contactForm {
-  max-width: 760px;
-  margin: 40px auto 0;
+  margin: 40px 0 0;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-top: 3px solid var(--accent);
