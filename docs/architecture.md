@@ -85,7 +85,7 @@ Located in `server/`; its dependencies are in the root `package.json` (one lockf
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/api/health/live`, `/api/health/ready` (also `/health/*`) | GET | Liveness and readiness; `ready` names missing variables |
+| `/api/health/live`, `/api/health/ready` (also `/health/*`) | GET | Liveness and readiness; `ready` names missing variables. `/api/health/ready` is the address monitored on the LAN (`docs/ci-workflows.md`) |
 | `/api/weather` | GET | Weather for five fixed cities (30-minute cache) |
 | `/api/tmdb/...` | GET | Allowlisted TMDB lookups only (10-minute cache) |
 | `/api/contact` | POST | Contact form — reCAPTCHA check, then SMTP |

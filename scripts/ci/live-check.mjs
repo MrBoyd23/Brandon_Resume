@@ -1,4 +1,5 @@
 // Checks the public site from outside. Findings name files and rules, never matched values.
+// The public host serves files only; the backend is monitored on the LAN (docs/ci-workflows.md).
 import { finish, isMain, result } from './report.mjs';
 
 const SITE = process.env.SITE_URL || 'https://resume.brandonaboyd.com';
@@ -75,13 +76,6 @@ export async function liveChecks(get) {
     const bare = indexOf((await get('/')).body);
     const now = indexOf((await get(fresh)).body);
     return bare && bare === now ? [] : [`/ serves ${bare}, a fresh request serves ${now}`];
-  });
-
-  await step('api-ready', async () => {
-    const res = await get('/api/health/ready');
-    return res.status === 200 && res.type.includes('json') && res.body.includes('"status":"ready"')
-      ? []
-      : [`expected ready JSON, got HTTP ${res.status} ${res.type}`];
   });
 
   return results;

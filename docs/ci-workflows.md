@@ -19,6 +19,18 @@ scripts/ci/security.sh          # needs semgrep 1.187.0 and gitleaks 8.30.1 on P
 node scripts/ci/live-check.mjs  # public site; SITE_URL overrides the address
 ```
 
+## Two status checks
+
+| Check | Covers | Runs | Owner |
+|---|---|---|---|
+| Public | The public site's files: pages, scripts, public settings, secrets, old leaked files, stale home page | GitHub, weekly (`live-site-check.yml`) | This repo |
+| LAN (**pending**: requested, not yet confirmed live) | `/api/health/ready` (HTTP 200 with `"status":"ready"`, no redirects) and the front page `/` | Automations' health-check runner, every 5 minutes | Automations |
+
+The public host serves files only, so the public check does not test the backend. Changes to the
+LAN check go to Automations through Sites Management; this repo adds no timers or crons for it, and
+no private address is recorded here. When the public domain gets a route to the backend, restore a
+backend readiness test in `scripts/ci/live-check.mjs`.
+
 ## What a failure means
 
 | Check | Meaning and action |
@@ -33,7 +45,6 @@ node scripts/ci/live-check.mjs  # public site; SITE_URL overrides the address
 | `public-config` | The public build was made without its `REACT_APP_*` public settings |
 | `leaked-files` | Old files that carried API keys are still downloadable; delete them on the host |
 | `stale-home` | `/` serves an older build than a cache-busted request; purge the host cache |
-| `api-ready` | The public domain cannot reach the backend |
 
 Each check prints one JSON line; failed runs keep their log for seven days. Matched secret values
 are never printed. Not covered: type checking (no TypeScript) and ESLint (not configured).
