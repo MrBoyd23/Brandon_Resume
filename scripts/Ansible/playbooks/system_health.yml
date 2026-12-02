@@ -1,0 +1,72 @@
+# ansible-playbook -i inventory.ini -K playbooks/system_health.yml
+---
+- name: COMPREHENSIVE SYSTEM HEALTH CHECK
+  hosts: all
+  gather_facts: true
+  become: true
+  serial: 0
+
+  tasks:
+    - name: GET LOAD AVERAGE
+      command: cat /proc/loadavg
+      register: load_avg
+      changed_when: false
+
+    - name: GET MEMORY USAGE
+      shell: |
+        free -m | awk 'NR==2{printf "Used: %sMB / %sMB (%.1f%%)", $3, $2, $3*100/$2}'
+      register: mem_usage
+      changed_when: false
+
+    - name: GET SWAP USAGE
+      shell: |
+        free -m | awk 'NR==3{if($2>0) printf "Used: %sMB / %sMB (%.1f%%)", $3, $2, $3*100/$2; else print "No swap configured"}'
+      register: swap_usage
+      changed_when: false
+
+    - name: CHECK DISK USAGE
+      shell: df -h --output=target,pcent,size,used,avail -x tmpfs -x devtmpfs | tail -n +2
+      register: disk_usage
+      changed_when: false
+
+    - name: IDENTIFY DISKS OVER 85% USAGE
+      shell: df --output=target,pcent -x tmpfs -x devtmpfs | awk 'NR>1{gsub(/%/,"",$2); if($2>85) print $1" at "$2"%"}'
+      register: disk_warnings
+      changed_when: false
+
+    - name: COUNT ZOMBIE PROCESSES
+      shell: ps aux | awk '$8 ~ /^Z/' | wc -l
+      register: zombie_count
+      changed_when: false
+
+    - name: CHECK FAILED SYSTEMD UNITS
+      command: systemctl list-units --failed --no-legend --no-pager
+      register: failed_units
+      changed_when: false
+      failed_when: false
+
+    - name: CHECK NTP SYNC STATUS
+      shell: timedatectl show --property=NTPSynchronized --value 2>/dev/null || echo "unknown"
+      register: ntp_status
+      changed_when: false
+      failed_when: false
+
+    - name: GET LAST REBOOT TIME
+      command: who -b
+      register: last_reboot
+      changed_when: false
+
+    - name: DISPLAY SYSTEM HEALTH REPORT
+      debug:
+        msg:
+          - "--- {{ ansible_hostname }} ---"
+          - "Uptime: {{ ansible_facts['uptime_seconds'] | int // 86400 }}d {{ (ansible_facts['uptime_seconds'] | int % 86400) // 3600 }}h"
+          - "Load Average: {{ load_avg.stdout }}"
+          - "CPU Cores: {{ ansible_facts['processor_vcpus'] }}"
+          - "Memory: {{ mem_usage.stdout }}"
+          - "Swap: {{ swap_usage.stdout }}"
+          - "Zombie Processes: {{ zombie_count.stdout }}"
+          - "NTP Synchronized: {{ ntp_status.stdout }}"
+          - "Last Reboot: {{ last_reboot.stdout | trim }}"
+          - "Failed Units: {{ failed_units.stdout_lines | length }} {{ '(' + failed_units.stdout + ')' if failed_units.stdout != '' else '' }}"
+          - "Disk Warnings (>85%): {{ disk_warnings.stdout if disk_warnings.stdout != '' else 'None' }}"

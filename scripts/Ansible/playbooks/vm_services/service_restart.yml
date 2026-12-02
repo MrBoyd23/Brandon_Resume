@@ -1,0 +1,62 @@
+# Parameterized service restart — replaces per-host restart playbooks
+# Usage: ansible-playbook -i inventory.ini -K playbooks/vm_services/service_restart.yml -e target_host=mastermint
+# To include critical services: -e target_host=mastermint -e include_critical=true
+---
+- name: RESTART MANAGED SERVICES
+  hosts: "{{ target_host }}"
+  gather_facts: false
+  become: true
+  serial: 1
+  vars_files:
+    - "host_vars/{{ target_host }}.yml"
+  vars:
+    include_critical: false
+    critical_services:
+      - dbus.service
+      - systemd-logind.service
+      - NetworkManager.service
+      - ssh.service
+      - systemd-journald.service
+
+  pre_tasks:
+    - name: VALIDATE TARGET HOST VARIABLE
+      assert:
+        that:
+          - target_host is defined
+          - managed_services is defined
+          - managed_services | length > 0
+        fail_msg: "Usage: -e target_host=<hostname> (available: mastermint, mintapps, mintdns, mrmint, proxmox)"
+        quiet: true
+
+  tasks:
+    - name: FILTER OUT CRITICAL SERVICES (UNLESS OVERRIDE)
+      set_fact:
+        restart_list: "{{ managed_services if include_critical | bool else managed_services | difference(critical_services) }}"
+
+    - name: WARN ABOUT SKIPPED CRITICAL SERVICES
+      debug:
+        msg: "Skipping critical services: {{ managed_services | intersect(critical_services) | join(', ') }}. Use -e include_critical=true to include them."
+      when:
+        - not (include_critical | bool)
+        - (managed_services | intersect(critical_services)) | length > 0
+
+    - name: RESTART SERVICES
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: restarted
+      loop: "{{ restart_list }}"
+      register: restart_results
+      ignore_errors: true
+
+    - name: IDENTIFY FAILED RESTARTS
+      set_fact:
+        failed_restarts: "{{ restart_results.results | selectattr('failed', 'equalto', true) | map(attribute='item') | list }}"
+
+    - name: REPORT FAILED RESTARTS
+      debug:
+        msg: "Failed to restart: {{ failed_restarts | join(', ') }}"
+      when: failed_restarts | length > 0
+
+    - name: DISPLAY SUMMARY
+      debug:
+        msg: "Restarted {{ restart_list | length }} services ({{ failed_restarts | default([]) | length }} failed)"

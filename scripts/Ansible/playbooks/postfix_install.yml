@@ -1,18 +1,38 @@
 # ansible-playbook --ask-vault-pass -i inventory.ini -K playbooks/postfix_install.yml
 ---
 - name: INSTALL AND CONFIGURE POSTFIX
-  hosts: MintApps  # Replace with your host or host group
+  hosts: MintApps
   gather_facts: true
-  become: "{{ enable_become | default(false) }}"
+  become: true
   serial: 1
   vars_files:
     - ../.secrets/secret_vars.yml
 
+  pre_tasks:
+    - name: VALIDATE REQUIRED VARIABLES
+      assert:
+        that:
+          - smtp_relay_host is defined
+          - smtp_relay_port is defined
+        fail_msg: "Required mail relay variables are not defined in vault"
+        quiet: true
 
   tasks:
+    - name: CHECK RELAY CREDENTIAL MAP EXISTS
+      stat:
+        path: /etc/postfix/sasl_passwd.db
+      register: sasl_map
+
+    - name: ABORT BEFORE CHANGING POSTFIX WITHOUT RELAY CREDENTIALS
+      assert:
+        that: sasl_map.stat.exists
+        fail_msg: "Create /etc/postfix/sasl_passwd on the host and run postmap on it first"
+        quiet: true
+
     - name: UPDATE APT CACHE
       apt:
         update_cache: true
+      changed_when: false
 
     - name: INSTALL POSTFIX
       apt:
@@ -21,17 +41,20 @@
 
     - name: COPY MAIN.CF CONFIGURATION FILE
       template:
-        src: templates/main.cf.j2  # Adjust the path as per your template location
+        src: templates/main.cf.j2
         dest: /etc/postfix/main.cf
-      notify:
-        - restart postfix
+        owner: root
+        group: root
+        mode: "0644"
+      notify: restart postfix
 
     - name: VALIDATE POSTFIX CONFIGURATION
       command: postfix check
       changed_when: false
 
   handlers:
-    - name: RESTART POSTFIX
+    - name: restart postfix
       service:
         name: postfix
         state: restarted
+        enabled: true

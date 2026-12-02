@@ -1,42 +1,50 @@
 ---
-- name: GATHER RUNNING SERVICE VERSIONS ON UBUNTU
+- name: GATHER RUNNING SERVICE VERSIONS
   hosts: all
-  gather_facts: yes
-  become: "{{ enable_become | default(false) }}"
+  gather_facts: false
+  become: false
   serial: 1
-  vars_files:
-    - ../.secrets/secret_vars.yml
 
   tasks:
     - name: GET ACTIVE SERVICE UNITS
-      shell: systemctl list-units --type=service --state=active --no-pager | awk 'NR>1 {print $1}' | grep -v -E '^(LOAD|ACTIVE|SUB|UNIT|[0-9]+)$'
+      shell: >
+        systemctl list-units --type=service --state=active --no-pager --no-legend
+        | awk '{print $1}'
+        | sed 's/\.service$//'
       register: active_services
       changed_when: false
 
     - name: GET VERSION OF EACH SERVICE
       shell: |
-        service_name=$(echo {{ item }} | sed 's/\.service$//')
-        version_output=""
-        if command -v $service_name --version &> /dev/null; then
-          version_output="$($service_name --version | head -n 1)"
-        elif command -v $service_name -v &> /dev/null; then
-          version_output="$($service_name -v | head -n 1)"
-        fi
-        if [ -n "$version_output" ]; then
-          echo "$service_name | $version_output"
+        service_name="{{ item }}"
+        if command -v "$service_name" > /dev/null 2>&1; then
+          version_output=$("$service_name" --version 2>/dev/null | head -n 1)
+          if [ -z "$version_output" ]; then
+            version_output=$("$service_name" -v 2>/dev/null | head -n 1)
+          fi
+          if [ -z "$version_output" ]; then
+            version_output=$("$service_name" -V 2>/dev/null | head -n 1)
+          fi
+          if [ -n "$version_output" ]; then
+            echo "$service_name | $version_output"
+          fi
         fi
       loop: "{{ active_services.stdout_lines }}"
       register: service_versions
       changed_when: false
-      ignore_errors: true
+      failed_when: false
 
     - name: FILTER SERVICES WITH VERSION INFORMATION
       set_fact:
         services_with_version: "{{ service_versions.results | selectattr('stdout', '!=', '') | list }}"
 
-    - name: DISPLAY UNIT NAMES WITH THEIR VERSIONS
+    - name: DISPLAY SERVICE VERSIONS
       debug:
         msg: "{{ item.stdout | regex_replace('/usr/sbin/', '') }}"
       loop: "{{ services_with_version }}"
       loop_control:
         label: "{{ item.item }}"
+
+    - name: DISPLAY SUMMARY
+      debug:
+        msg: "Found versions for {{ services_with_version | length }} of {{ active_services.stdout_lines | length }} active services"

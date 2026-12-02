@@ -41,6 +41,11 @@ server/qr.db
 server/qr.db-wal
 server/qr.db-shm
 
+# Ansible — real inventory contains hostnames/IPs
+scripts/Ansible/inventory.ini
+scripts/Ansible/.ansible_facts_cache/
+scripts/Ansible/.secrets/
+
 # Claude Code
 CLAUDE.md
 .claude/

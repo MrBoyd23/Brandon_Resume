@@ -1,14 +1,14 @@
-#ansible-playbook --ask-vault-pass -i inventory.ini -K playbooks/python_path.yml
+# ansible-playbook -i inventory.ini playbooks/python_path.yml
 ---
 - name: DISPLAY PYTHON PATH
   hosts: all
   gather_facts: true
-  become: "{{ enable_become | default(false) }}"
-  serial: 1
-  vars_files:
-    - ../.secrets/secret_vars.yml
+  become: false
+  serial: 0
 
   tasks:
-    - name: SHOW PYTHON PATH
+    - name: SHOW PYTHON INTERPRETER
       debug:
-        var: ansible_python_interpreter
+        msg:
+          - "Interpreter: {{ ansible_python_interpreter | default('system default') }}"
+          - "Version: {{ ansible_python_version }}"

@@ -1,16 +1,16 @@
-# ansible-playbook --ask-vault-pass -i inventory.ini -K playbooks/recent_errors.yml
+# ansible-playbook -i inventory.ini -K playbooks/recent_errors.yml
 ---
 - name: DISPLAY RECENT ERROR LOGS
   hosts: all
   gather_facts: false
-  become: "{{ enable_become | default(false) }}"
-  serial: 4
-  vars_files:
-    - ../.secrets/secret_vars.yml
+  become: true
+  serial: 0
+  vars:
+    error_limit: 50
 
   tasks:
-    - name: CHECK RECENT ERROR LOGS IN THE LAST 24 HOURS
-      shell: 'journalctl --since "24 hours ago" | grep -i error'
+    - name: GET RECENT ERRORS (PRIORITY ERR AND ABOVE)
+      shell: "journalctl -p err --since '24 hours ago' --no-pager -q | tail -{{ error_limit }}"
       register: error_logs
       changed_when: false
       failed_when: error_logs.rc > 1
@@ -20,9 +20,12 @@
         msg: "No error logs found in the last 24 hours."
       when: error_logs.stdout == ""
 
-    - name: FORMAT ERROR LOGS
+    - name: DISPLAY ERROR LOGS
       debug:
-        msg: |
-          {% set logs = error_logs.stdout | regex_replace('\n(\w{3} \d{2} \d{2}:\d{2}:\d{2})', '\n\n\\1') %}
-          {{ logs }}
+        var: error_logs.stdout_lines
       when: error_logs.stdout != ""
+
+    - name: DISPLAY ERROR COUNT
+      debug:
+        msg: "Showing last {{ error_limit }} entries (increase error_limit for more)"
+      when: error_logs.stdout_lines | default([]) | length >= error_limit | int

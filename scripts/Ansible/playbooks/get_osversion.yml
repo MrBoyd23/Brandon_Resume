@@ -1,12 +1,10 @@
-#ansible-playbook --ask-vault-pass -i inventory.ini -K playbooks/get_osversion.yml
+# ansible-playbook -i inventory.ini playbooks/get_osversion.yml
 ---
-- name: GET OPERATING SYSTEM FROM PROXMOX VMS
+- name: GET OPERATING SYSTEM VERSION
   hosts: all
   gather_facts: true
-  become: "{{ enable_become | default(false) }}"
-  serial: 4
-  vars_files:
-    - ../.secrets/secret_vars.yml
+  become: false
+  serial: 0
 
   tasks:
     - name: DISPLAY OPERATING SYSTEM VERSION
