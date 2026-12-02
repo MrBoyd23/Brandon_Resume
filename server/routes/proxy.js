@@ -4,6 +4,7 @@ const { createCache } = require('../lib/cache');
 const { limiter } = require('../lib/limit');
 
 const MINUTE = 60 * 1000;
+const FAILURE_BACKOFF = 30 * 1000;
 const TMDB = 'https://api.themoviedb.org/3';
 const CITIES = [
   { name: 'Phoenix,AZ', display: 'Phoenix', state: 'AZ' },
@@ -25,19 +26,42 @@ function proxyRouter({ env, fetchImpl, log }) {
     try {
       res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(8000) });
       if (res.ok) return await res.json();
+      await res.body?.cancel();
     } catch (err) {
       throw Object.assign(new Error('upstream request failed'), { reason: err.name });
     }
     throw Object.assign(new Error('upstream request failed'), { reason: `status ${res.status}` });
   }
 
+  // One upstream call per key at a time, and a short back-off after a failure,
+  // so an outage or an exhausted quota is not hammered by every visitor.
+  const pending = new Map();
+  const failed = createCache(500);
+
+  function fetchOnce(key, ttl, load) {
+    if (!pending.has(key)) {
+      pending.set(
+        key,
+        load()
+          .then(value => {
+            cache.set(key, value, ttl);
+            return value;
+          })
+          .catch(err => {
+            failed.set(key, err, FAILURE_BACKOFF);
+            throw err;
+          })
+          .finally(() => pending.delete(key))
+      );
+    }
+    return pending.get(key);
+  }
+
   async function respond(req, res, key, ttl, load) {
     try {
-      let value = cache.get(key);
-      if (value === undefined) {
-        value = await load();
-        cache.set(key, value, ttl);
-      }
+      const recent = failed.get(key);
+      if (recent) throw recent;
+      const value = cache.get(key) ?? (await fetchOnce(key, ttl, load));
       res.json(value);
     } catch (err) {
       log('error', err.message, { request_id: req.id, path: req.path, error_type: err.name, reason: err.reason });

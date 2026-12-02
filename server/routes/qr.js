@@ -56,7 +56,7 @@ function qrRouter({ env, db, log }) {
       const ua = (req.headers['user-agent'] || '').slice(0, 512);
       const ref = (req.headers.referer || '').slice(0, 512);
       // Without a salt the IP hash is guessable, so store none.
-      const ipHash = env.QR_IP_SALT ? hashIP(req.clientIp) : null;
+      const ipHash = env.QR_IP_SALT ? hashIP(req.ip) : null;
       scanInsert.run(slug, ipHash, ua, ref, BOT_MARKERS.test(ua) ? 1 : 0, req.headers['cf-ipcountry'] || null);
     } catch (err) {
       log('error', 'QR scan log failed', { request_id: req.id, error_type: err.name, stack: err.stack });

@@ -82,7 +82,9 @@ test.each([
   expect(seen).not.toContain(FULL_ENV.WEATHER_API_KEY);
   expect(seen).not.toContain('visualcrossing.com');
   const before = up.calls.length;
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31000 });
   await get('/api/weather');
+  vi.useRealTimers();
   expect(up.calls.length).toBeGreaterThan(before);
 });
 
@@ -107,4 +109,27 @@ test('the 61st weather call in a window is limited', async () => {
   ctx = await startApp({ fetchImpl: up.fetchImpl });
   for (let i = 0; i < 60; i += 1) expect((await get('/api/weather')).status).toBe(200);
   expect((await get('/api/weather')).status).toBe(429);
+});
+
+test('a spoofed CF-Connecting-IP does not open a new rate bucket', async () => {
+  const up = fakeUpstream(() => json({ days: [{}] }));
+  ctx = await startApp({ fetchImpl: up.fetchImpl });
+  const call = i => fetch(`${ctx.base}/api/weather`, { headers: { 'CF-Connecting-IP': `203.0.113.${i}` } });
+  for (let i = 0; i < 60; i += 1) await call(i);
+  expect((await call(99)).status).toBe(429);
+});
+
+test('a failing upstream is not retried on every request', async () => {
+  const up = fakeUpstream(() => json({}, 429));
+  ctx = await startApp({ fetchImpl: up.fetchImpl });
+  expect((await get('/api/tmdb/movie/top_rated')).status).toBe(502);
+  expect((await get('/api/tmdb/movie/top_rated')).status).toBe(502);
+  expect(up.calls).toHaveLength(1);
+});
+
+test('simultaneous requests share one upstream call', async () => {
+  const up = fakeUpstream(async () => { await new Promise(r => setTimeout(r, 50)); return json({ results: [] }); });
+  ctx = await startApp({ fetchImpl: up.fetchImpl });
+  await Promise.all([get('/api/tmdb/tv/top_rated'), get('/api/tmdb/tv/top_rated')]);
+  expect(up.calls).toHaveLength(1);
 });
