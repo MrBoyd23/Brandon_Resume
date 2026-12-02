@@ -1,0 +1,31 @@
+# Ansible Inventory Template
+# Copy to inventory.ini and fill in real values:
+#   cp inventory.ini.example inventory.ini
+
+[all:vars]
+ansible_user=your_user
+ansible_python_interpreter=/usr/bin/python3
+
+[proxmox]
+# proxmox-host ansible_host=192.168.x.x
+
+# The service playbooks take -e target_host=<name>. The name must match an
+# inventory host or group AND a file in playbooks/vm_services/host_vars/
+# exactly (lowercase): mastermint, mintapps, mintdns, mrmint, proxmox.
+# postfix_install.yml targets the name MintApps.
+
+[vms]
+# vm-01 ansible_host=192.168.x.x
+# vm-02 ansible_host=192.168.x.x
+# vm-03 ansible_host=192.168.x.x
+# vm-04 ansible_host=192.168.x.x
+
+[docker_hosts]
+# docker-host-01 ansible_host=192.168.x.x
+# docker-host-02 ansible_host=192.168.x.x
+
+[webservers:children]
+vms
+
+[monitoring:children]
+proxmox

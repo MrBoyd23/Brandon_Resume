@@ -127,6 +127,10 @@ Vite config (`vite.config.mjs`):
 - `/api/` and `/q/` proxied to Express backend on port 5050
 - Security headers: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`
 
+## Ansible Playbooks
+
+`scripts/Ansible/` is not part of the build. The `/ansible` page lists the files in `scripts/Ansible/playbooks/` from the GitHub contents API (sub-folders are not listed). Setup and usage: `scripts/Ansible/README.md`.
+
 ## Google Analytics
 
 - Tag: `G-PCR1VN8WRP`

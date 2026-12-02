@@ -1,0 +1,86 @@
+# ansible-playbook -i inventory.ini -K playbooks/security_audit.yml
+---
+- name: SECURITY POSTURE AUDIT
+  hosts: all
+  gather_facts: false
+  become: true
+  serial: 0
+
+  tasks:
+    - name: FAILED SSH LOGIN ATTEMPTS (LAST 24H)
+      shell: |
+        journalctl -u ssh --since "24 hours ago" --no-pager -q 2>/dev/null | grep -c "Failed" || true
+      register: ssh_failures
+      changed_when: false
+      failed_when: false
+
+    - name: USERS WITH SUDO ACCESS
+      shell: |
+        getent group sudo | cut -d: -f4
+      register: sudo_users
+      changed_when: false
+      failed_when: false
+
+    - name: LISTENING NETWORK PORTS
+      shell: ss -tulnp | tail -n +2
+      register: listening_ports
+      changed_when: false
+
+    - name: WORLD-WRITABLE FILES IN KEY DIRECTORIES
+      shell: find /etc /usr /var -xdev -type f -perm -o+w 2>/dev/null | head -20
+      register: world_writable
+      changed_when: false
+      failed_when: false
+
+    - name: CHECK UNATTENDED-UPGRADES STATUS
+      shell: systemctl is-active unattended-upgrades 2>/dev/null || echo "not installed"
+      register: unattended_status
+      changed_when: false
+      failed_when: false
+
+    - name: CHECK FOR NOPASSWD SUDO ENTRIES
+      shell: grep -r "NOPASSWD" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#" || echo "None found"
+      register: nopasswd_entries
+      changed_when: false
+      failed_when: false
+
+    - name: FIREWALL STATUS
+      shell: |
+        if command -v ufw > /dev/null 2>&1; then
+          ufw status
+        elif command -v iptables > /dev/null 2>&1; then
+          iptables -L -n --line-numbers 2>/dev/null | head -30
+        else
+          echo "No firewall found (ufw/iptables)"
+        fi
+      register: firewall_status
+      changed_when: false
+      failed_when: false
+
+    - name: SSH CONFIGURATION AUDIT
+      shell: |
+        echo "PermitRootLogin: $(grep -i '^PermitRootLogin' /etc/ssh/sshd_config 2>/dev/null || echo 'not set')"
+        echo "PasswordAuthentication: $(grep -i '^PasswordAuthentication' /etc/ssh/sshd_config 2>/dev/null || echo 'not set')"
+        echo "PubkeyAuthentication: $(grep -i '^PubkeyAuthentication' /etc/ssh/sshd_config 2>/dev/null || echo 'not set')"
+        echo "MaxAuthTries: $(grep -i '^MaxAuthTries' /etc/ssh/sshd_config 2>/dev/null || echo 'not set')"
+      register: ssh_config
+      changed_when: false
+
+    - name: DISPLAY SECURITY AUDIT REPORT
+      debug:
+        msg:
+          - "--- SECURITY AUDIT ---"
+          - "Failed SSH logins (24h): {{ ssh_failures.stdout }}"
+          - "Sudo users: {{ sudo_users.stdout | default('none') }}"
+          - "Unattended upgrades: {{ unattended_status.stdout }}"
+          - "World-writable files: {{ world_writable.stdout_lines | length }} found {{ '(showing first 20)' if world_writable.stdout_lines | length >= 20 else '' }}"
+          - "NOPASSWD sudo: {{ nopasswd_entries.stdout }}"
+          - ""
+          - "SSH Config:"
+          - "{{ ssh_config.stdout }}"
+          - ""
+          - "Firewall:"
+          - "{{ firewall_status.stdout }}"
+          - ""
+          - "Listening Ports:"
+          - "{{ listening_ports.stdout }}"

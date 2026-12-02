@@ -1,12 +1,10 @@
-# ansible-playbook --ask-vault-pass -i inventory.ini -K playbooks/git_push.yml
+# ansible-playbook -i inventory.ini playbooks/git_push.yml
 ---
-- name: EXECUTE GIT COMMANDS ON REMOTE HOSTS
-  hosts: all  # Specify your target hosts here
+- name: EXECUTE GIT AUTO-COMMIT ON REMOTE HOSTS
+  hosts: all
   gather_facts: false
-  become: "{{ enable_become | default(false) }}"
+  become: false
   serial: 1
-  vars_files:
-    - ../.secrets/secret_vars.yml
 
   tasks:
     - name: CHECK AUTO-COMMIT SCRIPT EXISTS AND IS EXECUTABLE
@@ -23,7 +21,8 @@
       command: /home/scripts/auto-commit.sh
       register: script_output
       failed_when: script_output.rc != 0
+      changed_when: "'nothing to commit' not in script_output.stdout"
 
-    - name: PRINT THE OUTPUT OF THE SCRIPT
+    - name: DISPLAY SCRIPT OUTPUT
       debug:
         var: script_output.stdout_lines

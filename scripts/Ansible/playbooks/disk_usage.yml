@@ -1,0 +1,67 @@
+# ansible-playbook -i inventory.ini -K playbooks/disk_usage.yml
+---
+- name: DETAILED DISK AND INODE ANALYSIS
+  hosts: all
+  gather_facts: false
+  become: true
+  serial: 0
+  vars:
+    scan_root: /var
+    inode_warn_pct: 80
+
+  tasks:
+    - name: GET FILESYSTEM USAGE
+      shell: df -h --output=source,target,size,used,avail,pcent -x tmpfs -x devtmpfs
+      register: fs_usage
+      changed_when: false
+
+    - name: DISPLAY FILESYSTEM USAGE
+      debug:
+        var: fs_usage.stdout_lines
+
+    - name: GET INODE USAGE
+      shell: df -i --output=source,target,itotal,iused,iavail,ipcent -x tmpfs -x devtmpfs
+      register: inode_usage
+      changed_when: false
+
+    - name: CHECK FOR HIGH INODE USAGE
+      shell: >
+        df -i --output=target,ipcent -x tmpfs -x devtmpfs
+        | awk 'NR>1{gsub(/%/,"",$2); if($2>{{ inode_warn_pct }}) print $1" at "$2"% inode usage"}'
+      register: inode_warnings
+      changed_when: false
+
+    - name: DISPLAY INODE WARNINGS
+      debug:
+        msg: "{{ inode_warnings.stdout_lines }}"
+      when: inode_warnings.stdout != ""
+
+    - name: TOP 10 LARGEST DIRECTORIES
+      shell: "du -h --max-depth=1 {{ scan_root }} 2>/dev/null | sort -hr | head -10"
+      register: top_dirs
+      changed_when: false
+      failed_when: false
+
+    - name: DISPLAY TOP DIRECTORIES
+      debug:
+        msg: "Top directories under {{ scan_root }}: {{ top_dirs.stdout_lines }}"
+
+    - name: CHECK LVM STATUS
+      command: lvs --noheadings -o lv_name,vg_name,lv_size,data_percent
+      register: lvm_status
+      changed_when: false
+      failed_when: false
+
+    - name: DISPLAY LVM STATUS
+      debug:
+        msg: "LVM volumes: {{ lvm_status.stdout_lines }}"
+      when: lvm_status.rc == 0 and lvm_status.stdout != ""
+
+    - name: COUNT STALE TMP FILES (OLDER THAN 7 DAYS)
+      shell: find /tmp -type f -mtime +7 2>/dev/null | wc -l
+      register: stale_tmp
+      changed_when: false
+
+    - name: DISPLAY STALE TMP COUNT
+      debug:
+        msg: "{{ stale_tmp.stdout }} files in /tmp older than 7 days"

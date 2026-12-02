@@ -1,0 +1,99 @@
+# ansible-playbook -i inventory.ini -K playbooks/network_diagnostics.yml
+---
+- name: NETWORK CONNECTIVITY AND CONFIGURATION
+  hosts: all
+  gather_facts: false
+  become: true
+  serial: 0
+  vars:
+    dns_test_domains:
+      - google.com
+      - github.com
+
+  tasks:
+    - name: GET DEFAULT GATEWAY
+      shell: ip route show default | awk '{print $3}'
+      register: default_gw
+      changed_when: false
+      failed_when: false
+
+    - name: GET ROUTING TABLE
+      command: ip route show
+      register: route_table
+      changed_when: false
+
+    - name: DNS RESOLUTION TEST
+      shell: |
+        answer=$(dig +short {{ item | quote }} 2>/dev/null | head -1)
+        if [ -z "$answer" ]; then
+          answer=$(nslookup {{ item | quote }} 2>/dev/null | awk '/^Name:/{found=1} found && /^Address/{print $2; exit}')
+        fi
+        echo "$answer"
+      loop: "{{ dns_test_domains }}"
+      register: dns_results
+      changed_when: false
+      failed_when: false
+
+    - name: GET ACTIVE NETWORK INTERFACES
+      shell: ip -br addr show | grep -v "^lo"
+      register: interfaces
+      changed_when: false
+
+    - name: CHECK INTERFACE ERROR COUNTERS
+      shell: |
+        found=0
+        for dir in /sys/class/net/*; do
+          for counter in rx_errors tx_errors rx_dropped tx_dropped; do
+            value=$(cat "$dir/statistics/$counter" 2>/dev/null || echo 0)
+            if [ "$value" -gt 0 ]; then
+              echo "$(basename "$dir") $counter=$value"
+              found=1
+            fi
+          done
+        done
+        if [ "$found" -eq 0 ]; then echo "No errors or drops detected"; fi
+      register: if_errors
+      changed_when: false
+      failed_when: false
+
+    - name: GET CONNECTION STATE SUMMARY
+      shell: ss -s
+      register: conn_summary
+      changed_when: false
+
+    - name: CONNECTION COUNT BY STATE
+      shell: ss -tan state established | tail -n +2 | wc -l
+      register: established_count
+      changed_when: false
+
+    - name: FIREWALL RULE SUMMARY
+      shell: |
+        if command -v ufw > /dev/null 2>&1; then
+          ufw status numbered 2>/dev/null
+        elif command -v iptables > /dev/null 2>&1; then
+          iptables -L -n --line-numbers 2>/dev/null | head -30
+        else
+          echo "No firewall found"
+        fi
+      register: fw_rules
+      changed_when: false
+      failed_when: false
+
+    - name: DISPLAY NETWORK REPORT
+      debug:
+        msg:
+          - "--- NETWORK DIAGNOSTICS ---"
+          - "Default Gateway: {{ default_gw.stdout | default('none') }}"
+          - "Established Connections: {{ established_count.stdout }}"
+          - ""
+          - "Interfaces:"
+          - "{{ interfaces.stdout }}"
+          - ""
+          - "DNS Resolution:"
+          - "{% for r in dns_results.results %}  {{ r.item }}: {{ r.stdout | default('FAILED', true) }}{% endfor %}"
+          - ""
+          - "Interface Errors:"
+          - "{{ if_errors.stdout }}"
+          - ""
+          - "Firewall:"
+          - "{{ fw_rules.stdout }}"

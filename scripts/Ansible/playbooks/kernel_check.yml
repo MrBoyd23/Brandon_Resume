@@ -1,12 +1,10 @@
-#ansible-playbook --ask-vault-pass -i inventory.ini -K playbooks/kernel_check.yml
+# ansible-playbook -i inventory.ini playbooks/kernel_check.yml
 ---
 - name: CHECK KERNEL VERSION
   hosts: all
   gather_facts: true
-  become: "{{ enable_become | default(false) }}"
-  serial: 5
-  vars_files:
-    - ../.secrets/secret_vars.yml
+  become: false
+  serial: 0
 
   tasks:
     - name: DISPLAY KERNEL VERSION

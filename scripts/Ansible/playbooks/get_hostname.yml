@@ -1,12 +1,10 @@
-#ansible-playbook --ask-vault-pass -i inventory.ini -K playbooks/get_hostname.yml
+# ansible-playbook -i inventory.ini playbooks/get_hostname.yml
 ---
-- name: GET HOSTNAME FROM PROXMOX VMS
+- name: GET HOSTNAME
   hosts: all
   gather_facts: true
-  become: "{{ enable_become | default(false) }}"
-  serial: 4
-  vars_files:
-    - ../.secrets/secret_vars.yml
+  become: false
+  serial: 0
 
   tasks:
     - name: DISPLAY HOSTNAME

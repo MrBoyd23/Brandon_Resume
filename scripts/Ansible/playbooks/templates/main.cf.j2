@@ -1,24 +1,26 @@
-# Example main.cf.j2 template for Postfix
-# Adjust according to your specific requirements
+# Postfix main.cf — managed by Ansible
+# Template variables come from vault (secret_vars.yml)
 
 # General settings
 myhostname = {{ mail_hostname }}
 mydomain = {{ mail_domain }}
 myorigin = $mydomain
-inet_interfaces = all
-inet_protocols = all
+inet_interfaces = loopback-only
+inet_protocols = ipv4
 
-# Relay settings (if needed)
-relayhost = [{{ mail_hostname }}]
+# Relay settings — forward mail through an external SMTP relay
+relayhost = [{{ smtp_relay_host }}]:{{ smtp_relay_port }}
 
-# Virtual domain settings (if needed)
-virtual_alias_domains = {{ mail_domain }}
-virtual_alias_maps = hash:/etc/postfix/virtual
+# SASL authentication for relay
+smtp_sasl_auth_enable = yes
+smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd
+smtp_sasl_security_options = noanonymous
 
-# TLS settings (optional but recommended)
-smtp_tls_security_level = may
-smtpd_tls_cert_file = {{ tls_cert_path }}
-smtpd_tls_key_file = {{ tls_key_path }}
-smtpd_tls_security_level = {{ smtpd_tls_security_level | default('encrypt') }}
+# TLS settings
+smtp_tls_security_level = encrypt
+smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt
+smtpd_tls_cert_file = {{ tls_cert_path | default('/etc/ssl/certs/ssl-cert-snakeoil.pem') }}
+smtpd_tls_key_file = {{ tls_key_path | default('/etc/ssl/private/ssl-cert-snakeoil.key') }}
 
-# Additional settings as required
+# Restrictions
+smtpd_relay_restrictions = permit_mynetworks, permit_sasl_authenticated, defer_unauth_destination

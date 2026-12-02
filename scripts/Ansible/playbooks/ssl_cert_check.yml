@@ -1,0 +1,52 @@
+# ansible-playbook -i inventory.ini playbooks/ssl_cert_check.yml
+# Override endpoints: -e '{"check_endpoints": ["example.com:443", "mail.example.com:465"]}'
+---
+- name: TLS CERTIFICATE EXPIRY CHECK
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    check_endpoints:
+      - "example.com:443"
+    warn_days: 30
+
+  tasks:
+    - name: CHECK CERTIFICATE EXPIRY FOR EACH ENDPOINT
+      shell: |
+        endpoint="{{ item }}"
+        host=$(echo "$endpoint" | cut -d: -f1)
+        port=$(echo "$endpoint" | cut -d: -f2)
+        expiry=$(echo | openssl s_client -servername "$host" -connect "$endpoint" 2>/dev/null \
+          | openssl x509 -noout -enddate 2>/dev/null \
+          | cut -d= -f2)
+        if [ -z "$expiry" ]; then
+          echo "$endpoint | UNREACHABLE | N/A"
+        else
+          expiry_epoch=$(date -d "$expiry" +%s 2>/dev/null)
+          now_epoch=$(date +%s)
+          days_left=$(( (expiry_epoch - now_epoch) / 86400 ))
+          if [ "$days_left" -lt 0 ]; then
+            status="EXPIRED"
+          elif [ "$days_left" -lt {{ warn_days }} ]; then
+            status="WARNING"
+          else
+            status="OK"
+          fi
+          echo "$endpoint | $status | ${days_left}d remaining | expires $expiry"
+        fi
+      loop: "{{ check_endpoints }}"
+      register: cert_results
+      changed_when: false
+      failed_when: false
+
+    - name: DISPLAY CERTIFICATE STATUS
+      debug:
+        msg: "{{ item.stdout }}"
+      loop: "{{ cert_results.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: SUMMARY
+      debug:
+        msg: "Checked {{ check_endpoints | length }} endpoint(s) with {{ warn_days }}-day warning threshold"

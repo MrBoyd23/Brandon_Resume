@@ -1,0 +1,62 @@
+# Parameterized service status checker — replaces per-host status playbooks
+# Usage: ansible-playbook -i inventory.ini -K playbooks/vm_services/service_check.yml -e target_host=mastermint
+---
+- name: CHECK MANAGED SERVICE STATUS
+  hosts: "{{ target_host }}"
+  gather_facts: false
+  become: true
+  serial: 1
+  vars_files:
+    - "host_vars/{{ target_host }}.yml"
+
+  pre_tasks:
+    - name: VALIDATE TARGET HOST VARIABLE
+      assert:
+        that:
+          - target_host is defined
+          - managed_services is defined
+          - managed_services | length > 0
+        fail_msg: "Usage: -e target_host=<hostname> (available: mastermint, mintapps, mintdns, mrmint, proxmox)"
+        quiet: true
+
+  tasks:
+    - name: GATHER SERVICE FACTS
+      ansible.builtin.service_facts:
+
+    - name: CHECK STATUS OF MANAGED SERVICES
+      set_fact:
+        service_report: >-
+          {{ service_report | default([]) + [{
+            'name': item,
+            'state': (ansible_facts.services[item].state | default('not found')),
+            'status': (ansible_facts.services[item].status | default('unknown'))
+          }] }}
+      loop: "{{ managed_services }}"
+
+    - name: IDENTIFY SERVICES NOT RUNNING
+      set_fact:
+        stopped_services: "{{ service_report | selectattr('state', 'ne', 'running') | list }}"
+
+    - name: DISPLAY STOPPED OR MISSING SERVICES
+      debug:
+        msg: "{{ item.name }} — {{ item.state }} ({{ item.status }})"
+      loop: "{{ stopped_services }}"
+      when: stopped_services | length > 0
+
+    - name: ALL SERVICES RUNNING
+      debug:
+        msg: "All {{ managed_services | length }} managed services are running."
+      when: stopped_services | length == 0
+
+    - name: START SERVICES THAT ARE NOT RUNNING
+      ansible.builtin.systemd:
+        name: "{{ item.name }}"
+        state: started
+      loop: "{{ stopped_services }}"
+      when: stopped_services | length > 0
+      ignore_errors: true
+      register: start_results
+
+    - name: DISPLAY SUMMARY
+      debug:
+        msg: "{{ managed_services | length }} managed, {{ stopped_services | length }} were not running"
