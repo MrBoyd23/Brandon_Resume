@@ -147,7 +147,13 @@ body {
   box-sizing: border-box;
   background: var(--bg);
   margin: 0 auto;
-  max-width: 1200px;
+}
+
+/* Fluid full-width shell: every page block spans it and may shrink below its content. */
+.container > * {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 /* ── Typography ────────────────────────────────────────────── */
@@ -439,8 +445,9 @@ ul li::before {
 
 /* GitHub code viewer wrapper */
 .github-code-viewer {
-  max-width: 1200px;
-  margin: 0 auto;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
   padding: 10px 0;
 }
 
@@ -481,8 +488,17 @@ ul li::before {
 }
 
 @media (min-width: 1024px) {
-  .container { max-width: 1400px; padding: 30px 40px; }
+  .container { padding: 30px clamp(24px, 2.2vw, 56px); }
   h2, .container h2 { font-size: 1.6rem; }
+}
+
+/* ── Wide screens: use the width with columns, not longer lines ── */
+@media (width >= 1280px) {
+  .job-details { columns: 36rem; column-gap: 56px; }
+  .job-details > :is(h3, .job-meta, .job-section-label) { column-span: all; }
+  .job-details li { break-inside: avoid; }
+  .job-competency { break-after: avoid; }
+  .job-details > ul:first-of-type { margin-top: 0; }
 }
 
 /* ============================================================
@@ -645,10 +661,14 @@ select:focus-visible {
    ============================================================ */
 .education-page {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   align-items: start;
   width: 100%;
+}
+
+.education-page > * {
+  min-width: 0;
 }
 
 .education-page > div:last-child {
@@ -659,7 +679,7 @@ select:focus-visible {
 
 @media (min-width: 768px) {
   .education-page {
-    grid-template-columns: 1.5fr 1fr;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
     gap: 30px;
   }
 }

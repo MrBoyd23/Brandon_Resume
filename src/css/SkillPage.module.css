@@ -71,6 +71,8 @@
 
 /* ── Content sections ──────────────────────────────────────── */
 .section {
+  container-type: inline-size;
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -110,19 +112,34 @@
   font-size: 0.91rem;
   line-height: 1.75;
   margin: 0 0 12px;
-  max-width: 72ch;
+  max-width: 100ch;
+}
+
+/* In a wide section, flow prose into columns so it fills the card at a readable length. */
+@container (min-width: 960px) {
+  .sectionText {
+    max-width: none;
+    columns: 2 28rem;
+    column-gap: 48px;
+    orphans: 1;
+    widows: 1;
+  }
+}
+
+@media (width >= 2200px) {
+  .sectionText { font-size: 1.05rem; }
 }
 
 /* ── Two-column grid ───────────────────────────────────────── */
 .twoCol {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
   margin-bottom: 22px;
 }
 
 @media (min-width: 768px) {
-  .twoCol { grid-template-columns: 1fr 1fr; }
+  .twoCol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ── Code block wrapper ────────────────────────────────────── */
@@ -215,11 +232,13 @@
 /* ── Cards grid (for live API results) ─────────────────────── */
 .cardsGrid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
 .card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
