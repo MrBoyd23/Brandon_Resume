@@ -18,7 +18,6 @@ function createApp({ env, db, fetchImpl, sendMail, log }) {
   app.use((req, res, next) => {
     const supplied = req.headers['x-request-id'];
     req.id = /^[\w-]{1,64}$/.test(supplied || '') ? supplied : crypto.randomUUID();
-    req.clientIp = req.headers['cf-connecting-ip'] || req.ip;
     res.set('X-Request-Id', req.id);
     const started = Date.now();
     res.on('finish', () => {
