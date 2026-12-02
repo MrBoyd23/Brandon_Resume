@@ -12,7 +12,7 @@ Live at **[resume.brandonaboyd.com](https://resume.brandonaboyd.com)**
 | Frontend | React 18, React Router v7 |
 | Styling | CSS Modules + Global CSS |
 | Backend | Express (contact form + API) |
-| Resume Generation | `docx` npm package |
+| Resume Generation | Puppeteer (committed PDF) |
 | Deployment | nginx, WHM/cPanel |
 | Fonts | Inter, Poppins, Fira Code (Google Fonts) |
 
@@ -21,26 +21,20 @@ Live at **[resume.brandonaboyd.com](https://resume.brandonaboyd.com)**
 ## Project Structure
 
 ```
-Resume/
-├── public/                  # Static assets (favicon, manifest, generated resume)
-├── src/
-│   ├── components/          # Page components
-│   │   ├── Experience.js    # Homepage — professional timeline
-│   │   ├── Skills.js        # Experience page — skills grid & project cards
-│   │   ├── Education.js     # Education history
-│   │   ├── Certifications.js
-│   │   ├── Header.js        # Sticky nav with Download Resume button
-│   │   ├── Sidebar.js
-│   │   └── skills/          # Individual skill detail pages (30+ pages)
-│   ├── css/                 # CSS Modules per component + global styles
-│   ├── data/
-│   │   └── skillsConfig.js  # Skill page registry
-│   └── App.js               # Routes + lazy loading
-├── server/
-│   └── server.js            # Express backend (contact form POST /api/contact)
-├── generate-resume.js       # Generates public/Brandon_Boyd_Resume.docx
-├── nginx.conf               # nginx server block config
-└── package.json
+.
+├── src/                     # React app (components, css, config, hooks, lib)
+├── server/                  # Express backend: API, contact mail, QR tracking
+├── public/                  # Static assets, including the committed resume PDF
+├── scripts/
+│   ├── Ansible/             # Playbooks shown on the Ansible page
+│   ├── Bash_Scripts/        # Scripts shown on the Bash Scripting page
+│   ├── resume/              # Resume PDF generator
+│   └── gen_qr.sh            # QR code asset generator
+├── deploy/                  # nginx config and service unit example
+├── docs/                    # Architecture, design system, contributing guide
+├── index.html               # Vite entry page
+├── vite.config.mjs
+└── package.json             # One lockfile for the app and server; formatter/lint config
 ```
 
 ---
@@ -51,7 +45,6 @@ Resume/
 
 ```bash
 npm install
-cd server && npm install && cd ..
 ```
 
 ### 2. Environment variables
@@ -97,7 +90,7 @@ Runs on [http://localhost:5000](http://localhost:5000).
 npm run build
 ```
 
-The resume PDF in `public/` is committed. After editing `resume-builder.js`, run
+The resume PDF in `public/` is committed. After editing `scripts/resume/resume-builder.js`, run
 `npm run generate-resume` and commit the new PDF.
 
 ### Deploy
@@ -111,21 +104,13 @@ sudo nginx -t && sudo nginx -s reload
 
 ## Resume Download
 
-The **Download Resume** button in the nav bar downloads `Brandon_Boyd_Resume.docx`
-directly from the server as a static asset.
-
-To manually regenerate the resume without a full build:
+The **Download Resume** button serves the committed `public/Brandon_Boyd_Resume.pdf`.
+After editing `scripts/resume/resume-builder.js`, regenerate it and commit the result:
 
 ```bash
-node generate-resume.js
+npx puppeteer browsers install chrome   # first time only
+npm run generate-resume
 ```
-
-Output: `public/Brandon_Boyd_Resume.docx`
-
-The document includes:
-- Name and title header
-- Full professional experience (all 7 roles at GoDaddy, 2008–Present)
-- Core competencies with bullet breakdowns for current role
 
 ---
 
@@ -143,11 +128,11 @@ The document includes:
 
 ## nginx Configuration
 
-The site uses a custom nginx config (`nginx.conf`) on port 3500, with:
+The site uses a custom nginx config (`deploy/nginx.conf`) on port 3500, with:
 
 - SPA fallback (`try_files $uri /index.html`) for React Router
 - `/api/` proxied to Express on port 5000
-- `/Brandon_Boyd_Resume.docx` served directly (bypasses SPA fallback)
+- `/Brandon_Boyd_Resume.pdf` served directly (bypasses SPA fallback)
 - Gzip compression enabled
 - Aggressive caching for hashed static assets
 - HTTP → HTTPS redirect handled via cPanel Force HTTPS toggle

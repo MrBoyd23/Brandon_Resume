@@ -20,7 +20,7 @@ const Bash_Scripting = () => {
     const githubUrl1 = `${RAW}/${REPO}/main/scripts/Bash_Scripts/update_playbook_names.sh`;
     const githubUrl2 = `${RAW}/${REPO}/main/scripts/Bash_Scripts/update_bash_script_titles.sh`;
     const githubUrl3 = `${RAW}/${REPO}/main/scripts/Bash_Scripts/nftables_abuse.sh`;
-    const githubUrl4 = `${RAW}/${REPO}/main/auto-commit.sh`;
+    const githubUrl4 = `${RAW}/${REPO}/main/scripts/Bash_Scripts/auto-commit.sh`;
 
     useEffect(() => {
         const fetchCode = async (url, setter) => {

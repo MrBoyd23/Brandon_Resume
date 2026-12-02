@@ -19,7 +19,7 @@
   "scripts": {
     "start": "vite",
     "dev": "vite",
-    "generate-resume": "node generate-resume.js",
+    "generate-resume": "node scripts/resume/generate-resume.js",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -46,5 +46,28 @@
     "serialize-javascript": "^7.0.5",
     "prismjs": "^1.30.0",
     "underscore": "^1.13.7"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "semi": true,
+    "printWidth": 100,
+    "tabWidth": 2,
+    "trailingComma": "es5",
+    "arrowParens": "always",
+    "endOfLine": "lf"
+  },
+  "stylelint": {
+    "extends": "stylelint-config-standard",
+    "rules": {
+      "selector-class-pattern": null,
+      "custom-property-empty-line-before": null,
+      "declaration-empty-line-before": null,
+      "rule-empty-line-before": null,
+      "declaration-block-single-line-max-declarations": null,
+      "no-descending-specificity": null,
+      "alpha-value-notation": null,
+      "color-function-notation": null,
+      "value-keyword-case": null
+    }
   }
 }
