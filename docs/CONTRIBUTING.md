@@ -32,8 +32,12 @@ One branch per task, cut from the latest `main`:
 | Refactor | `refactor/short-description` |
 | Chore | `chore/short-description` |
 
-Per-task flow: branch off `main` → implement → commit → merge to `main`
-(fast-forward) → branch the next task off `main`. Delete branches once merged.
+Per-task flow: branch off `main` → implement → commit → rebase on `origin/main` → open a pull
+request → merge with a merge commit. Never push directly or force push to `main`. Delete branches
+once merged.
+
+Before asking to merge, run `scripts/ci/gate.sh`, review the diff, and check changed pages in a
+browser. **Merging to `main` deploys the site** and copies the build to the public host.
 
 ## Formatting & linting
 

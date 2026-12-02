@@ -1,7 +1,9 @@
 # GitHub Checks
 
 All run weekly on Sunday (Arizona time). They have `workflow_dispatch` and no `pull_request` or
-`push` triggers. Only the owner starts one by hand; Claude sessions never do.
+`push` triggers. They run on schedule. Only the owner may start one by hand, including by answering
+yes to a prompt in server-ops; Claude sessions never start runs. A failed check fails the run, and
+a change to the site updates the matching workflow in the same change.
 
 | Workflow | Sunday MST (cron, UTC) | Question | Runs |
 |---|---|---|---|
