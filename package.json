@@ -20,6 +20,7 @@
     "dev": "vite",
     "generate-resume": "node scripts/resume/generate-resume.js",
     "build": "vite build",
+    "postbuild": "node scripts/check-bundle-secrets.js",
     "preview": "vite preview",
     "test": "vitest run",
     "server": "node server/server.js",

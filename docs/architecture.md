@@ -101,6 +101,11 @@ Additional features:
 - Privacy-preserving IP logging (SHA-256 with salt)
 - DataTracker integration for error reporting and heartbeat (5-minute interval)
 
+Pages call the API through `src/lib/api.js`. When the static files are served from another host,
+set `REACT_APP_API_BASE` at build time and `ALLOWED_ORIGINS` on the server; `/q/:slug` visits are
+forwarded by `src/components/QrRedirect.js`. `npm run build` ends with
+`scripts/check-bundle-secrets.js`, which fails the build if a secret could ship to browsers.
+
 ## Build Pipeline
 
 | Command | Action |

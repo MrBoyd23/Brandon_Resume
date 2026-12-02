@@ -1,0 +1,48 @@
+// @vitest-environment node
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { check } = require('./check-bundle-secrets');
+
+function project({ src = '', built = '' }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
+  for (const [dir, body] of [['src', src], ['build', built]]) {
+    fs.mkdirSync(path.join(root, dir, 'nested'), { recursive: true });
+    fs.writeFileSync(path.join(root, dir, 'nested', 'a.js'), body);
+  }
+  return { srcDir: path.join(root, 'src'), buildDir: path.join(root, 'build') };
+}
+const SECRET = 'abcdef0123456789abcdef';
+const jwt = ['eyJ' + 'a'.repeat(30), 'b'.repeat(30), 'c'.repeat(20)].join('.');
+
+test('a clean project has no findings', () => {
+  expect(check({ ...project({ src: 'const a = import.meta.env.REACT_APP_GITHUB_REPO;', built: 'mailto:me@test.dev' }), env: { CONTACT_RECIPIENT: 'me@test.dev' } })).toEqual([]);
+});
+
+test('reading an unlisted REACT_APP_ name fails', () => {
+  const found = check({ ...project({ src: 'const k = import.meta.env.REACT_APP_TMDB_API_KEY;' }), env: {} });
+  expect(found).toHaveLength(1);
+  expect(found[0]).toContain('REACT_APP_TMDB_API_KEY');
+});
+
+test('names inside comments and quoted code samples are ignored', () => {
+  const src = "// import.meta.env.REACT_APP_SECRET\nconst sample = `fetch(process.env.REACT_APP_CONTACT_API)`;";
+  expect(check({ ...project({ src }), env: {} })).toEqual([]);
+});
+
+test.each(['SMTP_PASS', 'REACT_APP_TMDB_API_KEY'])('the value of %s in the bundle fails without being printed', name => {
+  const found = check({ ...project({ built: `var k="${SECRET}";` }), env: { [name]: SECRET } });
+  expect(found).toHaveLength(1);
+  expect(found[0]).toContain(name);
+  expect(found.join()).not.toContain(SECRET);
+});
+
+test('a token-shaped string in the bundle fails', () => {
+  const found = check({ ...project({ built: `var t="${jwt}";` }), env: {} });
+  expect(found).toHaveLength(1);
+  expect(found.join()).not.toContain(jwt);
+});
+
+test('short values are not matched', () => {
+  expect(check({ ...project({ built: 'port 465' }), env: { SMTP_PASS: '465' } })).toEqual([]);
+});
