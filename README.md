@@ -97,9 +97,8 @@ Runs on [http://localhost:5000](http://localhost:5000).
 npm run build
 ```
 
-The `prebuild` hook automatically runs `generate-resume.js` first, which regenerates
-`public/Brandon_Boyd_Resume.docx` with the latest resume content before the React
-build runs. The docx file is bundled into `build/` automatically.
+The resume PDF in `public/` is committed. After editing `resume-builder.js`, run
+`npm run generate-resume` and commit the new PDF.
 
 ### Deploy
 
@@ -167,10 +166,10 @@ sudo nginx -s reload   # reload without downtime
 | Script | Description |
 |---|---|
 | `npm start` | React dev server (port 3000) |
-| `npm run build` | Regenerates resume → builds React app |
+| `npm run build` | Builds the React app |
 | `npm run server` | Start Express backend (port 5000) |
-| `npm run server:install` | Install server-only dependencies |
-| `node generate-resume.js` | Manually regenerate the .docx resume |
+| `npm run generate-resume` | Regenerate the committed resume PDF |
+| `npm test` | Run the Vitest suite |
 
 ---
 
