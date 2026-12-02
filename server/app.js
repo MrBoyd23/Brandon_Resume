@@ -29,6 +29,16 @@ function createApp({ env, db, fetchImpl, sendMail, log }) {
     });
     next();
   });
+  // The public site may be served from another host; only listed origins may call the API from a browser.
+  const origins = (env.ALLOWED_ORIGINS || '').split(',').map(o => o.trim()).filter(Boolean);
+  app.use('/api', (req, res, next) => {
+    res.vary('Origin');
+    if (!origins.includes(req.headers.origin)) return next();
+    res.set('Access-Control-Allow-Origin', req.headers.origin);
+    if (req.method !== 'OPTIONS') return next();
+    res.set({ 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type' });
+    return res.sendStatus(204);
+  });
   app.use(express.json({ limit: '16kb' }));
 
   app.get(['/health/live', '/api/health/live'], (req, res) => res.json({ status: 'ok' }));

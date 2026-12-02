@@ -7,6 +7,7 @@ import NotFound from './components/NotFound';
 import PageLoader from './components/PageLoader';
 import ErrorBoundary from './components/ErrorBoundary';
 import { allSkills, CUSTOM_SKILL_IDS } from './config/skillsConfig';
+import QrRedirect from './components/QrRedirect';
 
 // Lazy-load non-homepage route components — only fetched when navigated to
 const Skills = lazy(() => import('./components/Skills'));
@@ -104,6 +105,9 @@ function App() {
               <Route path="/education/*"  element={<ErrorBoundary><Suspense fallback={<PageLoader />}><div className="education-page"><Education /><div><Certifications /><QrCode /></div></div><AiAutomation /></Suspense></ErrorBoundary>} />
               <Route path="/coding/*"     element={<ErrorBoundary><Suspense fallback={<PageLoader />}><Coding /></Suspense></ErrorBoundary>} />
               <Route path="/software/*"   element={<ErrorBoundary><Suspense fallback={<PageLoader />}><Software /></Suspense></ErrorBoundary>} />
+
+              {/* QR scans on static-only hosts are forwarded to the API host */}
+              <Route path="/q/:slug" element={<QrRedirect />} />
 
               {/* Legacy URL redirects */}
               <Route path="/Experience/*" element={<Navigate to="/experience" replace />} />

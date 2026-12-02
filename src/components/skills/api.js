@@ -36,8 +36,9 @@ const APIPage = () => {
         monitoring APIs for programmatic alert management.
       </p>
       <p className={styles.sectionText}>
-        The two live demos below showcase client-side API consumption built with React — including
-        parallel fetch optimization, proper error handling, pagination, and search functionality.
+        The two live demos below are React clients of a small Express API I run for this site. The
+        third-party keys stay on the server, which allows only these lookups, caches them and rate
+        limits callers.
       </p>
       <div className={styles.tipBox}>
         <strong>Performance Note:</strong> The TMDb browser uses TMDb's{' '}
