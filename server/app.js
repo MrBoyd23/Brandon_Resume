@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { qrRouter } = require('./routes/qr');
+const { proxyRouter } = require('./routes/proxy');
 const { report } = require('./lib/report');
 
 const REQUIRED_ENV = [
@@ -44,6 +45,7 @@ function createApp({ env, db, fetchImpl, sendMail, log }) {
   });
 
   app.use(qrRouter({ env, db, log }));
+  app.use(proxyRouter({ env, fetchImpl, log }));
 
   app.use((req, res) => res.status(404).json({ error: 'Not found', request_id: req.id }));
 

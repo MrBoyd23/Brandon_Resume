@@ -1,0 +1,101 @@
+// Fixed, allowlisted lookups only: the keys stay here and callers cannot pick the upstream path.
+const express = require('express');
+const { createCache } = require('../lib/cache');
+const { limiter } = require('../lib/limit');
+
+const MINUTE = 60 * 1000;
+const TMDB = 'https://api.themoviedb.org/3';
+const CITIES = [
+  { name: 'Phoenix,AZ', display: 'Phoenix', state: 'AZ' },
+  { name: 'Los Angeles,CA', display: 'Los Angeles', state: 'CA' },
+  { name: 'Houston,TX', display: 'Houston', state: 'TX' },
+  { name: 'Chicago,IL', display: 'Chicago', state: 'IL' },
+  { name: 'New York,NY', display: 'New York', state: 'NY' },
+];
+
+function proxyRouter({ env, fetchImpl, log }) {
+  const router = express.Router();
+  const cache = createCache(500);
+  const tmdbLimit = limiter(300, 10 * MINUTE);
+  const weatherLimit = limiter(60, 10 * MINUTE);
+
+  // Upstream errors can quote the URL (which may carry a key), so only a reason code is logged.
+  async function getJson(url, init) {
+    let res;
+    try {
+      res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(8000) });
+      if (res.ok) return await res.json();
+    } catch (err) {
+      throw Object.assign(new Error('upstream request failed'), { reason: err.name });
+    }
+    throw Object.assign(new Error('upstream request failed'), { reason: `status ${res.status}` });
+  }
+
+  async function respond(req, res, key, ttl, load) {
+    try {
+      let value = cache.get(key);
+      if (value === undefined) {
+        value = await load();
+        cache.set(key, value, ttl);
+      }
+      res.json(value);
+    } catch (err) {
+      log('error', err.message, { request_id: req.id, path: req.path, error_type: err.name, reason: err.reason });
+      res.status(502).json({ error: 'Upstream service unavailable', request_id: req.id });
+    }
+  }
+
+  const needs = name => (req, res, next) =>
+    env[name] ? next() : res.status(503).json({ error: 'Service not configured', request_id: req.id });
+
+  router.get('/api/weather', weatherLimit, needs('WEATHER_API_KEY'), (req, res) =>
+    respond(req, res, 'weather', 30 * MINUTE, async () => ({
+      cities: await Promise.all(
+        CITIES.map(async city => {
+          const data = await getJson(
+            `https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${encodeURIComponent(city.name)}/today?unitGroup=us&include=days&contentType=json&key=${encodeURIComponent(env.WEATHER_API_KEY)}`
+          );
+          const day = data.days?.[0] || {};
+          const { tempmax, tempmin, temp, conditions, icon } = day;
+          return { display: city.display, state: city.state, timezone: data.timezone, tempmax, tempmin, temp, conditions, icon };
+        })
+      ),
+    }))
+  );
+
+  function tmdb(route, build) {
+    router.get(`/api/tmdb${route}`, tmdbLimit, needs('TMDB_ACCESS_TOKEN'), (req, res) => {
+      const target = build(req);
+      if (!target) return res.status(400).json({ error: 'Invalid request', request_id: req.id });
+      const url = `${TMDB}${target.path}${target.params ? `?${new URLSearchParams(target.params)}` : ''}`;
+      return respond(req, res, url, 10 * MINUTE, () =>
+        getJson(url, { headers: { Authorization: `Bearer ${env.TMDB_ACCESS_TOKEN}` } })
+      );
+    });
+  }
+
+  const isId = value => /^\d{1,10}$/.test(value);
+
+  tmdb('/movie/top_rated', () => ({ path: '/movie/top_rated' }));
+  tmdb('/tv/top_rated', () => ({ path: '/tv/top_rated' }));
+  tmdb('/person/popular', () => ({ path: '/person/popular' }));
+  for (const type of ['movie', 'tv', 'person']) {
+    tmdb(`/search/${type}`, ({ query: { query } }) =>
+      typeof query === 'string' && query.length >= 1 && query.length <= 100
+        ? { path: `/search/${type}`, params: { query } }
+        : null
+    );
+  }
+  for (const [type, append] of [['movie', 'release_dates,credits'], ['tv', 'content_ratings,credits']]) {
+    tmdb(`/${type}/:id`, ({ params: { id } }) =>
+      isId(id) ? { path: `/${type}/${id}`, params: { append_to_response: append } } : null
+    );
+  }
+  tmdb('/person/:id/combined_credits', ({ params: { id } }) =>
+    isId(id) ? { path: `/person/${id}/combined_credits` } : null
+  );
+
+  return router;
+}
+
+module.exports = { proxyRouter };
