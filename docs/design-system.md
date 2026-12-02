@@ -168,3 +168,10 @@ No preprocessor (SCSS/Less), no utility framework (Tailwind), no CSS-in-JS.
 | Reduced motion | `prefers-reduced-motion: reduce` guard disables all animation/transition |
 | Semantic landmarks | `<nav aria-label>`, `<main id="main-content">`, `lang="en"` |
 | Touch targets | 44px minimum height on buttons and interactive elements |
+
+## Layout Width (full-width shell)
+
+- `.container` is fluid with no max width; side padding is `clamp(24px, 2.2vw, 56px)` from 1024px. Every direct child spans it and has `min-width: 0`.
+- Use extra width with **more columns**, not longer lines: resume entries (`.job-details`) flow into 36rem columns from 1280px; prose in a skill-page section at least 960px wide flows into two columns; card grids add tracks.
+- Grid tracks use `minmax(0, 1fr)` so code and long words cannot push a page sideways on small screens.
+- Check changes at 390, 768, 1440, 1920 and 2560px: no horizontal scroll, side margin at most 80px.
