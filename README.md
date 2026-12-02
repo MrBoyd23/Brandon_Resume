@@ -158,6 +158,11 @@ sudo nginx -s reload   # reload without downtime
 
 ---
 
+## Checks
+
+Before asking to merge, run `scripts/ci/gate.sh`. Weekly GitHub checks are described in
+[docs/ci-workflows.md](docs/ci-workflows.md).
+
 ## Environment Notes
 
 - Node.js 18+ recommended

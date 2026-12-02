@@ -1,0 +1,41 @@
+# Does the public site work and leak nothing?
+# Runs weekly on schedule. Only the owner starts it by hand. See docs/ci-workflows.md.
+name: Live site check
+
+on:
+  schedule:
+    - cron: "39 11 * * 0" # Sunday 04:39 MST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "20.20.0"
+      - name: Check the public site
+        run: node scripts/ci/live-check.mjs 2>&1 | tee "$RUNNER_TEMP/live-site-check.log"
+      - name: Keep the log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-site-check
+          path: ${{ runner.temp }}/live-site-check.log
+          retention-days: 7
+          if-no-files-found: warn

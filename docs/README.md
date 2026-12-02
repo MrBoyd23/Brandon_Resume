@@ -10,6 +10,7 @@ Reference documentation for Brandon's Resume — a React + Express portfolio sit
 | [design-system.md](design-system.md) | Color palette, typography, spacing, breakpoints, animation, accessibility tokens |
 | [skill-page-guide.md](skill-page-guide.md) | Pattern and registration steps for adding new skill detail pages |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commit, formatting and linting conventions |
+| [ci-workflows.md](ci-workflows.md) | Weekly GitHub checks, how to run them locally, what a failure means |
 
 ## Keeping Docs Current
 
