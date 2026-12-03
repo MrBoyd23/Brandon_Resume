@@ -30,6 +30,7 @@ const RELAY_INQUIRIES = ['Praise Submission', 'Technical', 'Resume Inquiry', 'Ge
 const RELAY_FIELDS = ['name' => [1, 100], 'email' => [3, 254], 'phone' => [0, 30], 'subject' => [0, 150], 'message' => [1, 1200]];
 const RELAY_BACKOFF = 30;
 const RELAY_WEATHER_BUDGET = 25;
+const RELAY_MAIL_TIMEOUT = 45; // the mail server has taken more than 30 s to finish TLS
 const RELAY_MAX_CACHE_FILES = 500;
 
 if (!function_exists('relay_secrets_path')) {
@@ -98,7 +99,8 @@ if (!function_exists('relay_send_mail')) {
             CURLOPT_UPLOAD => true,
             CURLOPT_INFILE => $stream,
             CURLOPT_INFILESIZE => strlen($message),
-            CURLOPT_TIMEOUT => 15,
+            CURLOPT_CONNECTTIMEOUT => RELAY_MAIL_TIMEOUT,
+            CURLOPT_TIMEOUT => RELAY_MAIL_TIMEOUT,
             CURLOPT_PROTOCOLS => CURLPROTO_SMTP | CURLPROTO_SMTPS,
         ]);
         $sent = curl_exec($curl) !== false;
@@ -410,10 +412,14 @@ function relay_contact($secrets)
     if (!relay_allowed($dir, 'mail')) {
         return relay_error(429, 'Too many requests');
     }
+    @set_time_limit(RELAY_MAIL_TIMEOUT + 15); // some hosts disable this; the wait is network time
     $failure = relay_send_mail($secrets, relay_message($secrets, $form));
     if ($failure !== null) {
         relay_log('/contact', $failure);
-        return relay_error(500, 'Failed to send message');
+        // 28 is curl's "operation timed out".
+        return $failure === 'smtp error 28'
+            ? relay_error(504, 'The mail server took too long to answer')
+            : relay_error(500, 'Failed to send message');
     }
     return relay_send(200, json_encode(['ok' => true]));
 }

@@ -60,6 +60,10 @@ function contactRouter({ env, fetchImpl, sendMail, log }) {
         text: `Name: ${data.name}\nEmail: ${data.email}\nPhone: ${data.phone}\nSubject: ${data.subject}\n\nMessage:\n${data.message}`,
       });
     } catch (err) {
+      if (err.code === 'ETIMEDOUT') {
+        broke('Sending contact mail timed out', err);
+        return fail(504, 'The mail server took too long to answer');
+      }
       broke('Sending contact mail failed', err);
       return fail(500, 'Failed to send message');
     }

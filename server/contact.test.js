@@ -102,3 +102,11 @@ test('malformed JSON is 400', async () => {
   const res = await fetch(`${ctx.base}/api/contact`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
   expect(res.status).toBe(400);
 });
+
+test('a mail timeout says so and is logged', async () => {
+  await start({ sendMail: async () => { throw Object.assign(new Error('Greeting never received'), { code: 'ETIMEDOUT' }); } });
+  const res = await post(VALID);
+  expect(res.status).toBe(504);
+  expect((await res.json()).error).toMatch(/took too long/i);
+  expect(ctx.lines.some(l => l.level === 'error' && l.message === 'Sending contact mail timed out')).toBe(true);
+});

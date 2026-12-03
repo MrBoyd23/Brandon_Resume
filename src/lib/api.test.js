@@ -90,3 +90,13 @@ test('does not send a message twice when the backend answers with an error', asy
   await expect(apiPost('/api/contact', {})).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+// A gateway error page means the backend may still be sending; retrying could send it twice.
+test.each([502, 504])('does not retry the contact form after a %i gateway page', async (status) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('<html>', { status, headers: { 'Content-Type': 'text/html' } }))
+  );
+  await expect(apiPost('/api/contact', {})).rejects.toMatchObject({ status });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

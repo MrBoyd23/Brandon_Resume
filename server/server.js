@@ -12,20 +12,13 @@ const nodemailer = require('nodemailer');
 const { createApp } = require('./app');
 const { openDb } = require('./routes/qr');
 const { log } = require('./lib/log');
+const { transportOptions } = require('./lib/mailer');
 
 const env = process.env;
 const port = Number(env.SERVER_PORT) || 5000;
 
 function sendMail(options) {
-  const smtpPort = Number(env.SMTP_PORT) || 465;
-  return nodemailer
-    .createTransport({
-      host: env.SMTP_HOST,
-      port: smtpPort,
-      secure: smtpPort === 465,
-      auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
-    })
-    .sendMail(options);
+  return nodemailer.createTransport(transportOptions(env)).sendMail(options);
 }
 
 if (env.DATATRACKER_URL && env.DATATRACKER_TOKEN) {

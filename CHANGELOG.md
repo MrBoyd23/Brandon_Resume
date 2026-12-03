@@ -6,6 +6,10 @@ commit IDs from before then differ from older references.
 
 ## 2026-12-02
 
+### Fixed after release
+- The contact form waits longer for a slow mail server, says when it timed out, and requires
+  encryption when sending on port 587
+
 ### Added
 - Express backend in `server/` that holds the third-party API keys: weather and TMDB lookups,
   contact mail, QR scan analytics and health endpoints (#19)
