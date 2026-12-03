@@ -5,10 +5,11 @@
 | Layer | Technology |
 |---|---|
 | Frontend | React 18, React Router v7, Vite 7.3 |
-| Backend | Express 4, Nodemailer 9, Puppeteer 22, better-sqlite3 |
+| Backend | Express 4, Nodemailer 10, better-sqlite3; `public/relay.php` (PHP) on the public host |
+| Resume PDF | Puppeteer 25 (development only) |
 | Styling | Vanilla CSS — global `styles.css` + CSS Modules per component |
-| Testing | Vitest 3.2, Testing Library |
-| Production | nginx (port 3500), static build + Express API (port 5000) |
+| Testing | Vitest 5, Testing Library |
+| Production | nginx (port 3500), static build + Express API on `127.0.0.1:5050`; static copy plus `relay.php` on the public host |
 
 ## Entry Flow
 
@@ -26,7 +27,7 @@ index.html (Vite entry)
 Routes are **config-driven** — no manual route list in App.js.
 
 1. `src/config/skillsConfig.js` defines:
-   - `CUSTOM_SKILL_IDS` — Set of skill IDs with dedicated component files
+   - `CUSTOM_SKILL_IDS` — Set of skill IDs with dedicated component files (45 today)
    - `codingSkills` — array of `{ id, label }` objects (23 skills)
    - `softwareSkills` — array of `{ id, label }` objects (22 skills)
    - `allSkills` — combined array with `category` tags ("coding" or "software")
@@ -67,6 +68,7 @@ The boundary renders a "Try Again" reset button and accepts a custom `fallback` 
 | `Education` | `src/components/Education.js` | Education page |
 | `Certifications` | `src/components/Certifications.js` | Certifications section |
 | `QrCode` | `src/components/QrCode.js` | QR code connect section |
+| `QrRedirect` | `src/components/QrRedirect.js` | Forwards `/q/:slug` on static hosts |
 | `NotFound` | `src/components/NotFound.js` | 404 catch-all |
 | `PageLoader` | `src/components/PageLoader.js` | Suspense fallback skeleton |
 | `ErrorBoundary` | `src/components/ErrorBoundary.js` | Error isolation with retry |
@@ -138,7 +140,7 @@ host. The relay keeps its cache in `resume-relay-cache/` beside it. When a key c
 
 Vite config (`vite.config.mjs`):
 - JSX in `.js` files via esbuild loader
-- API proxy: `/api` and `/q/` forward to `http://localhost:5000`
+- Dev proxy: paths below `/api/`, and `/q/`, forward to `http://localhost:5000` (`/api` itself is a page)
 - `envPrefix: 'REACT_APP_'` (legacy CRA convention)
 - No sourcemaps in production
 
@@ -149,7 +151,8 @@ Vite config (`vite.config.mjs`):
 - Gzip compression for text, CSS, JS, JSON, XML, SVG, woff2
 - Static assets (`/static/`): 1-year cache; images/fonts: 30-day cache
 - `index.html`: `no-cache` header
-- `/api/` and `/q/` proxied to Express backend on port 5050
+- `/api/` and `/q/` proxied to Express backend on port 5050; exact matches serve the `/api` page
+- `deploy/nginx.conf` is a reference copy: the live server configuration is managed on the server
 - Security headers: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`
 
 ## Ansible Playbooks

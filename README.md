@@ -11,10 +11,10 @@ Live at **[resume.brandonaboyd.com](https://resume.brandonaboyd.com)**
 |---|---|
 | Frontend | React 18, React Router v7 |
 | Styling | CSS Modules + Global CSS |
-| Backend | Express (contact form + API) |
+| Backend | Express (weather and TMDB proxy, contact mail, QR tracking); `public/relay.php` on the static public host |
 | Resume Generation | Puppeteer (committed PDF) |
 | Deployment | nginx, WHM/cPanel |
-| Fonts | Inter, Poppins, Fira Code (Google Fonts) |
+| Fonts | Space Grotesk, IBM Plex Sans, IBM Plex Mono (Google Fonts) |
 
 ---
 
@@ -31,6 +31,7 @@ Live at **[resume.brandonaboyd.com](https://resume.brandonaboyd.com)**
 │   ├── resume/              # Resume PDF generator
 │   └── gen_qr.sh            # QR code asset generator
 ├── deploy/                  # nginx config and service unit example
+├── CHANGELOG.md             # Major changes by date
 ├── docs/                    # Architecture, design system, contributing guide
 ├── index.html               # Vite entry page
 ├── vite.config.mjs
@@ -49,19 +50,12 @@ npm install
 
 ### 2. Environment variables
 
-Copy `.env.example` to `.env` and fill in values:
+Copy `.env.example` to `.env` and fill in values. The example file lists every setting:
 
-```
-REACT_APP_GITHUB_REPO=your-github-username/repo
-SMTP_HOST=mail.yourdomain.com
-SMTP_PORT=465
-SMTP_USER=you@yourdomain.com
-SMTP_PASS=yourpassword
-CONTACT_RECIPIENT=you@yourdomain.com
-SERVER_PORT=5000
-REACT_APP_RECAPTCHA_SITE_KEY=your_recaptcha_site_key
-RECAPTCHA_SECRET_KEY=your_recaptcha_secret_key
-```
+- `REACT_APP_*` settings are public: anything with that prefix can end up in the browser bundle, so
+  it must never hold a secret.
+- Everything else (weather, TMDB, reCAPTCHA secret, SMTP, QR and error reporting settings) is read
+  only by the backend.
 
 ### 3. Start the React dev server
 
@@ -70,9 +64,9 @@ npm start
 ```
 
 Runs on [http://localhost:3210](http://localhost:3210).
-API calls to `/api/*` are proxied to the Express server on port 5000.
+Calls below `/api/` and `/q/` are proxied to the Express server on port 5000 (`/api` itself is a page).
 
-### 4. Start the Express backend (contact form)
+### 4. Start the Express backend
 
 In a separate terminal:
 
@@ -100,6 +94,15 @@ copies the build to the public host. Nothing is copied or restarted by hand.
 
 ---
 
+## Public Host
+
+The public domain serves a copy of the static build and has no Node backend. There, weather, TMDB
+and contact calls go to `public/relay.php`, which reads its keys and mail settings from a private file
+outside the web folder. Setup: copy `public/resume-secrets.example.php` there and fill it in on that
+host. Details: [docs/architecture.md](docs/architecture.md#public-host-relay).
+
+---
+
 ## Resume Download
 
 The **Download Resume** button serves the committed `public/Brandon_Boyd_Resume.pdf`.
@@ -116,11 +119,12 @@ npm run generate-resume
 
 | Route | Component | Description |
 |---|---|---|
-| `/` | `Experience.js` | Homepage — professional timeline |
-| `/Experience` | `Skills.js` | Skills grid, project cards, sites built |
-| `/Education` | `Education.js` | Education history |
-| `/Education` (tab) | `Certifications.js` | Certifications |
-| `/skills/:id` | Dynamic skill pages | 30+ individual skill detail pages |
+| `/` | `Experience.js` | Homepage: professional timeline |
+| `/experience` | `Skills.js` | Skills overview, project cards, sites built |
+| `/education` | `Education.js`, `Certifications.js`, `QrCode.js` | Education, certifications, QR codes, AI competencies |
+| `/coding`, `/software` | `Coding.js`, `Software.js` | Skill category navigation |
+| `/<skill_id>` | `src/components/skills/` | One page per skill in `src/config/skillsConfig.js` |
+| `/q/<slug>` | backend, or `QrRedirect.js` | QR code links |
 
 ---
 
@@ -145,7 +149,7 @@ change to it has to be requested from the owner.
 | Script | Description |
 |---|---|
 | `npm start` | Vite dev server (port 3210) |
-| `npm run build` | Builds the React app |
+| `npm run build` | Builds the React app, then checks that no secret is in the bundle |
 | `npm run server` | Start Express backend (port 5000) |
 | `npm run generate-resume` | Regenerate the committed resume PDF |
 | `npm test` | Run the Vitest suite |
@@ -155,10 +159,12 @@ change to it has to be requested from the owner.
 ## Checks
 
 Before asking to merge, run `scripts/ci/gate.sh`. Weekly GitHub checks are described in
-[docs/ci-workflows.md](docs/ci-workflows.md).
+[docs/ci-workflows.md](docs/ci-workflows.md). The gate needs `php` on PATH.
+
+Major changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 
 ## Environment Notes
 
 - Node.js 20.19 or newer (the server runs 20.20)
 - Built and tested on Ubuntu (WSL2)
-- Production: nginx and a Node backend service; the public domain serves a copy of the static build
+- Production: nginx and a Node backend service; the public domain serves a copy of the static build and `relay.php`
