@@ -94,8 +94,12 @@ Located in `server/`; its dependencies are in the root `package.json` (one lockf
 | `/q/:slug` | GET | QR code redirect with scan analytics logging |
 | `/api/qr/stats` | GET | QR scan summary; needs `Authorization: Bearer $QR_STATS_TOKEN` |
 
-API keys stay on the server: in production they come from `/etc/resume/resume.env`
-(see `deploy/resume.service.example`). Logs are one JSON object per line with a `request_id`.
+API keys and mail settings stay on the server: in production they belong in
+`/etc/resume/resume.env`, which systemd loads for `resume.service` (see
+`deploy/resume.service.example`). `server/server.js` also reads a `.env` in the checkout, meant for
+local work; it never overrides a value that is already set, so changing a value there does not update
+the running service. After changing `/etc/resume/resume.env`, restart the service.
+Logs are one JSON object per line with a `request_id`.
 
 Additional features:
 - SQLite database (`qr.db`, WAL mode) for QR tracking
@@ -122,7 +126,7 @@ names a separate API host; without it the page says the link is unavailable. On 
 
 | Keys live in | Used by |
 |---|---|
-| `/etc/resume/resume.env` on the production server | the Node backend (LAN) |
+| `/etc/resume/resume.env` on the production server (keys and mail settings; restart after a change) | the Node backend (LAN) |
 | `/home/<account>/resume-secrets.php` on the public host, outside `public_html`, mode 600 (keys and mail settings) | `relay.php` |
 
 To set up the public file, copy `public/resume-secrets.example.php` there and fill it in on that
