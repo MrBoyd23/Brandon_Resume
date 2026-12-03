@@ -1,5 +1,5 @@
 // Checks the public site from outside. Findings name files and rules, never matched values.
-// The public host serves files only; the backend is monitored on the LAN (docs/ci-workflows.md).
+// The public host has no backend (that is monitored on the LAN, docs/ci-workflows.md); it runs relay.php.
 import { finish, isMain, result } from './report.mjs';
 
 const SITE = process.env.SITE_URL || 'https://resume.brandonaboyd.com';
@@ -76,6 +76,14 @@ export async function liveChecks(get) {
     const bare = indexOf((await get('/')).body);
     const now = indexOf((await get(fresh)).body);
     return bare && bare === now ? [] : [`/ serves ${bare}, a fresh request serves ${now}`];
+  });
+
+  // The public host's weather and TMDB relay; PHP shown as text or missing keys both fail here.
+  await step('relay', async () => {
+    const res = await get('/relay.php?path=/health');
+    return res.status === 200 && res.type.includes('json') && res.body.includes('"status":"ready"')
+      ? []
+      : [`expected ready JSON, got HTTP ${res.status} ${res.type}`];
   });
 
   return results;

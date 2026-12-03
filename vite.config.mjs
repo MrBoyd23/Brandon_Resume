@@ -23,7 +23,8 @@ export default defineConfig({
     strictPort: true,
     // Mirror CRA's "proxy": forward API calls to the Express backend.
     proxy: {
-      '/api': 'http://localhost:5000',
+      // Only paths below /api/: the bare /api URL is the site's API skill page.
+      '^/api/[^?]': 'http://localhost:5000',
       '/q/':  'http://localhost:5000',
     },
   },

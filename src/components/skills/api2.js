@@ -1,17 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
+import { apiGet } from '../../lib/api';
 
-// Visual Crossing Weather API — https://www.visualcrossing.com/account/
-// Key stored in REACT_APP_WEATHER_API_KEY (.env)
-const API_KEY = import.meta.env.REACT_APP_WEATHER_API_KEY;
-
-const cities = [
-  { name: 'Phoenix,AZ',     display: 'Phoenix',      state: 'AZ' },
-  { name: 'Los Angeles,CA', display: 'Los Angeles',  state: 'CA' },
-  { name: 'Houston,TX',     display: 'Houston',      state: 'TX' },
-  { name: 'Chicago,IL',     display: 'Chicago',      state: 'IL' },
-  { name: 'New York,NY',    display: 'New York',     state: 'NY' },
-];
+// Visual Crossing weather, fetched through the site's own API so the key stays on the server.
 
 const WeatherComponent = () => {
   const [weatherData, setWeatherData] = useState([]);
@@ -21,26 +11,8 @@ const WeatherComponent = () => {
   useEffect(() => {
     const fetchWeatherData = async () => {
       try {
-        const promises = cities.map(city =>
-          // Visual Crossing: unitGroup=us for Fahrenheit
-          axios.get(
-            `https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${encodeURIComponent(city.name)}/today?unitGroup=us&include=days&key=${API_KEY}&contentType=json`
-          )
-        );
-        const responses = await Promise.all(promises);
-        const data = responses.map((res, i) => ({
-          display:    cities[i].display,
-          state:      cities[i].state,
-          timezone:   res.data.timezone,
-          tempmax:    res.data.days[0]?.tempmax,
-          tempmin:    res.data.days[0]?.tempmin,
-          temp:       res.data.days[0]?.temp,
-          conditions: res.data.days[0]?.conditions,
-          icon:       res.data.days[0]?.icon,
-        }));
-
-        // Sort west to east (approximate by state order — already ordered above)
-        setWeatherData(data);
+        const { cities } = await apiGet('/api/weather');
+        setWeatherData(cities);
       } catch (err) {
         console.error('Error fetching Visual Crossing weather data:', err);
         setError('Weather data unavailable.');

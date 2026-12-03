@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { apiGet } from '../../lib/api';
 
-// API credentials loaded from environment variables (never hardcode secrets)
-const API_KEY = import.meta.env.REACT_APP_TMDB_API_KEY;
-const ACCESS_TOKEN = import.meta.env.REACT_APP_TMDB_ACCESS_TOKEN;
+// TMDB data comes through the site's own API; credentials never reach the browser.
 
 // ── Shared style helpers ──────────────────────────────────────────────
 
@@ -151,12 +150,7 @@ const TheMovieDBTopMovies = ({ searchQuery }) => {
   // This replaces the previous N+1 pattern of 2 separate calls per movie
   const fetchMovieDetails = async (movieId) => {
     try {
-      const response = await fetch(
-        `https://api.themoviedb.org/3/movie/${movieId}?append_to_response=release_dates,credits&api_key=${API_KEY}`,
-        { headers: { Authorization: `Bearer ${ACCESS_TOKEN}` } }
-      );
-      if (!response.ok) return { certification: 'N/A', actors: [] };
-      const detail = await response.json();
+      const detail = await apiGet(`/api/tmdb/movie/${movieId}`);
       const usRelease = detail.release_dates?.results?.find(r => r.iso_3166_1 === 'US');
       const certification = usRelease?.release_dates[0]?.certification || 'N/A';
       const actors = (detail.credits?.cast || []).slice(0, 5).map(a => ({ name: a.name, character: a.character }));
@@ -169,11 +163,7 @@ const TheMovieDBTopMovies = ({ searchQuery }) => {
 
   const fetchMovies = useCallback(async () => {
     try {
-      const response = await fetch(`https://api.themoviedb.org/3/movie/top_rated?api_key=${API_KEY}`, {
-        headers: { Authorization: `Bearer ${ACCESS_TOKEN}` },
-      });
-      if (!response.ok) throw new Error('Network response was not ok');
-      const data = await response.json();
+      const data = await apiGet(`/api/tmdb/movie/top_rated`);
       if (data.errors) {
         setErrorMessage(data.errors.join(', '));
       } else {
@@ -195,11 +185,7 @@ const TheMovieDBTopMovies = ({ searchQuery }) => {
 
   const handleSearch = useCallback(async (query) => {
     try {
-      const response = await fetch(`https://api.themoviedb.org/3/search/movie?api_key=${API_KEY}&query=${query}`, {
-        headers: { Authorization: `Bearer ${ACCESS_TOKEN}` },
-      });
-      if (!response.ok) throw new Error('Network response was not ok');
-      const data = await response.json();
+      const data = await apiGet(`/api/tmdb/search/movie?query=${encodeURIComponent(query)}`);
       if (data.errors) {
         setErrorMessage(data.errors.join(', '));
       } else {
@@ -332,12 +318,7 @@ const TheMovieDBTopTVShows = ({ searchQuery }) => {
   // Fetches content rating + cast for a TV show in ONE request using append_to_response
   const fetchShowDetails = async (showId) => {
     try {
-      const response = await fetch(
-        `https://api.themoviedb.org/3/tv/${showId}?append_to_response=content_ratings,credits&api_key=${API_KEY}`,
-        { headers: { Authorization: `Bearer ${ACCESS_TOKEN}` } }
-      );
-      if (!response.ok) return { certification: 'N/A', actors: [] };
-      const detail = await response.json();
+      const detail = await apiGet(`/api/tmdb/tv/${showId}`);
       const usRating = detail.content_ratings?.results?.find(r => r.iso_3166_1 === 'US');
       const certification = usRating?.rating || 'N/A';
       const actors = (detail.credits?.cast || []).slice(0, 5).map(a => ({ name: a.name, character: a.character }));
@@ -350,11 +331,7 @@ const TheMovieDBTopTVShows = ({ searchQuery }) => {
 
   const fetchTvShows = useCallback(async () => {
     try {
-      const response = await fetch(`https://api.themoviedb.org/3/tv/top_rated?api_key=${API_KEY}`, {
-        headers: { Authorization: `Bearer ${ACCESS_TOKEN}` },
-      });
-      if (!response.ok) throw new Error('Network response was not ok');
-      const data = await response.json();
+      const data = await apiGet(`/api/tmdb/tv/top_rated`);
       if (data.errors) {
         setErrorMessage(data.errors.join(', '));
       } else {
@@ -376,11 +353,7 @@ const TheMovieDBTopTVShows = ({ searchQuery }) => {
 
   const handleSearch = useCallback(async (query) => {
     try {
-      const response = await fetch(`https://api.themoviedb.org/3/search/tv?api_key=${API_KEY}&query=${query}`, {
-        headers: { Authorization: `Bearer ${ACCESS_TOKEN}` },
-      });
-      if (!response.ok) throw new Error('Network response was not ok');
-      const data = await response.json();
+      const data = await apiGet(`/api/tmdb/search/tv?query=${encodeURIComponent(query)}`);
       if (data.errors) {
         setErrorMessage(data.errors.join(', '));
       } else {
@@ -512,13 +485,7 @@ const TheMovieDBTopActors = ({ searchQuery, onActorClick }) => {
 
   const fetchActors = useCallback(async () => {
     try {
-      const response = await fetch(`https://api.themoviedb.org/3/person/popular?api_key=${API_KEY}`, {
-        headers: { Authorization: `Bearer ${ACCESS_TOKEN}` },
-      });
-      if (!response.ok) {
-        throw new Error('Network response was not ok');
-      }
-      const data = await response.json();
+      const data = await apiGet(`/api/tmdb/person/popular`);
       if (data.errors) {
         setErrorMessage(data.errors.join(', '));
       } else {
@@ -533,13 +500,7 @@ const TheMovieDBTopActors = ({ searchQuery, onActorClick }) => {
 
   const handleSearch = useCallback(async (query) => {
     try {
-      const response = await fetch(`https://api.themoviedb.org/3/search/person?api_key=${API_KEY}&query=${query}`, {
-        headers: { Authorization: `Bearer ${ACCESS_TOKEN}` },
-      });
-      if (!response.ok) {
-        throw new Error('Network response was not ok');
-      }
-      const data = await response.json();
+      const data = await apiGet(`/api/tmdb/search/person?query=${encodeURIComponent(query)}`);
       if (data.errors) {
         setErrorMessage(data.errors.join(', '));
       } else {
@@ -571,13 +532,7 @@ const TheMovieDBTopActors = ({ searchQuery, onActorClick }) => {
 
   const handleActorClick = async (actorId) => {
     try {
-      const response = await fetch(`https://api.themoviedb.org/3/person/${actorId}/combined_credits?api_key=${API_KEY}`, {
-        headers: { Authorization: `Bearer ${ACCESS_TOKEN}` },
-      });
-      if (!response.ok) {
-        throw new Error('Network response was not ok');
-      }
-      const data = await response.json();
+      const data = await apiGet(`/api/tmdb/person/${actorId}/combined_credits`);
       if (data.errors) {
         setErrorMessage(data.errors.join(', '));
       } else {
