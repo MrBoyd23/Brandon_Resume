@@ -23,20 +23,28 @@ node scripts/ci/live-check.mjs  # public site; SITE_URL overrides the address
 
 | Check | Covers | Runs | Owner |
 |---|---|---|---|
-| Public | The public site's files: pages, scripts, public settings, secrets, old leaked files, stale home page | GitHub, weekly (`live-site-check.yml`) | This repo |
-| LAN (**pending**: requested, not yet confirmed live) | `/api/health/ready` (HTTP 200 with `"status":"ready"`, no redirects) and the front page `/` | Automations' health-check runner, every 5 minutes | Automations |
+| Public | The public site: pages, scripts, public settings, secrets, old leaked files, stale home page, `relay.php` health | GitHub, weekly (`live-site-check.yml`) | This repo |
+| LAN (live since 2026-12-02) | `/api/health/ready` (HTTP 200 with `"status":"ready"`, no redirects) and the front page `/` | Automations' health-check runner, every 5 minutes | Automations |
 
-The public host serves files only, so the public check does not test the backend. Changes to the
+The LAN check alerts after two failures in a row (about 10 minutes), and again on recovery, to the
+deploy pipeline's Discord channel and the DataTracker error channel. It is also the post-deploy
+health check. Whether a missed backend heartbeat in DataTracker notifies anyone is not verified.
+
+The public host has no Node backend, so the public check does not test it. Changes to the
 LAN check go to Automations through Sites Management; this repo adds no timers or crons for it, and
 no private address is recorded here. When the public domain gets a route to the backend, restore a
 backend readiness test in `scripts/ci/live-check.mjs`.
 
 ## What a failure means
 
+The gate also needs `php` on PATH (for `php -l` and the relay tests).
+
 | Check | Meaning and action |
 |---|---|
 | `one-lockfile` | A second lockfile appeared; the deploy installs only the root one |
 | `build-leaves-tree-clean` | The build edits a tracked file, which blocks the next deploy (`dirty_tree`) |
+| `relay-syntax` | A PHP file in `public/` does not parse, or `php` is missing |
+| `relay` | The public relay is shown as text, cannot read its key file, or lacks curl or a writable folder |
 | `server-smoke` | The backend does not start or answer its health and QR routes |
 | `nginx-config` | `deploy/nginx.conf` has a syntax error (the live server config is managed separately) |
 | `dependency-audit` | An npm advisory of any severity |

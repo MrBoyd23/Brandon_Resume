@@ -31,6 +31,10 @@ after=$(git status --porcelain)
 step server-syntax
 find server -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
 
+step relay-syntax
+command -v php >/dev/null || die relay-syntax "php is not installed"
+for f in public/*.php; do php -l "$f" >/dev/null; done
+
 step server-smoke
 node scripts/ci/server-smoke.mjs
 

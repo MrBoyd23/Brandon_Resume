@@ -133,3 +133,33 @@ test('simultaneous requests share one upstream call', async () => {
   await Promise.all([get('/api/tmdb/tv/top_rated'), get('/api/tmdb/tv/top_rated')]);
   expect(up.calls).toHaveLength(1);
 });
+
+test('weather cities are requested one at a time', async () => {
+  let active = 0;
+  let peak = 0;
+  const up = fakeUpstream(async () => {
+    peak = Math.max(peak, ++active);
+    await new Promise(r => setTimeout(r, 10));
+    active -= 1;
+    return json({ days: [{}] });
+  });
+  ctx = await startApp({ fetchImpl: up.fetchImpl });
+  await get('/api/weather');
+  expect(up.calls).toHaveLength(5);
+  expect(peak).toBe(1);
+});
+
+test('the weather lookup gives up before the web server does', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  let calls = 0;
+  const up = fakeUpstream(() => {
+    calls += 1;
+    vi.setSystemTime(Date.now() + 9000);
+    return json({ days: [{}] });
+  });
+  ctx = await startApp({ fetchImpl: up.fetchImpl });
+  const res = await get('/api/weather');
+  vi.useRealTimers();
+  expect(res.status).toBe(502);
+  expect(calls).toBeLessThan(5);
+});

@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "dependencies": {
-    "axios": "^1.20.0",
     "better-sqlite3": "^11.10.0",
     "dotenv": "^16.6.1",
     "express": "^4.22.3",
@@ -21,6 +20,7 @@
     "dev": "vite",
     "generate-resume": "node scripts/resume/generate-resume.js",
     "build": "vite build",
+    "postbuild": "node scripts/check-bundle-secrets.js",
     "preview": "vite preview",
     "test": "vitest run",
     "server": "node server/server.js",

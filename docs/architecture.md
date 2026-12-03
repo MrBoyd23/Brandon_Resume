@@ -101,6 +101,25 @@ Additional features:
 - Privacy-preserving IP logging (SHA-256 with salt)
 - DataTracker integration for error reporting and heartbeat (5-minute interval)
 
+Pages call the API through `src/lib/api.js`. `npm run build` ends with
+`scripts/check-bundle-secrets.js`, which fails the build if a secret could ship to browsers.
+
+## Public host relay
+
+The public host has no Node backend. There `/api/...` answers with the app's HTML, so
+`src/lib/api.js` retries weather and TMDB lookups against `public/relay.php`
+(`relay.php?path=/weather`, `?path=/tmdb/...`, `?path=/health`). The relay mirrors the allowlist in
+`server/routes/proxy.js`; change them together. It limits requests, caches answers and writes one
+JSON error line per failure to the host's PHP error log.
+
+| Keys live in | Used by |
+|---|---|
+| `/etc/resume/resume.env` on the production server | the Node backend (LAN) |
+| `/home/<account>/resume-secrets.php` on the public host, outside `public_html`, mode 600 | `relay.php` |
+
+To set up the public file, copy `public/resume-secrets.example.php` there and fill it in on that
+host. The relay keeps its cache in `resume-relay-cache/` beside it. When a key changes, change both files.
+
 ## Build Pipeline
 
 | Command | Action |

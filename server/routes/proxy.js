@@ -4,6 +4,7 @@ const { createCache } = require('../lib/cache');
 const { limiter } = require('../lib/limit');
 
 const MINUTE = 60 * 1000;
+const WEATHER_BUDGET = 25 * 1000; // below nginx's 30 s proxy timeout
 const FAILURE_BACKOFF = 30 * 1000;
 const TMDB = 'https://api.themoviedb.org/3';
 const CITIES = [
@@ -21,10 +22,10 @@ function proxyRouter({ env, fetchImpl, log }) {
   const weatherLimit = limiter(60, 10 * MINUTE);
 
   // Upstream errors can quote the URL (which may carry a key), so only a reason code is logged.
-  async function getJson(url, init) {
+  async function getJson(url, init, timeout = 8000) {
     let res;
     try {
-      res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(8000) });
+      res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeout) });
       if (res.ok) return await res.json();
       await res.body?.cancel();
     } catch (err) {
@@ -73,18 +74,23 @@ function proxyRouter({ env, fetchImpl, log }) {
     env[name] ? next() : res.status(503).json({ error: 'Service not configured', request_id: req.id });
 
   router.get('/api/weather', weatherLimit, needs('WEATHER_API_KEY'), (req, res) =>
-    respond(req, res, 'weather', 30 * MINUTE, async () => ({
-      cities: await Promise.all(
-        CITIES.map(async city => {
-          const data = await getJson(
-            `https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${encodeURIComponent(city.name)}/today?unitGroup=us&include=days&contentType=json&key=${encodeURIComponent(env.WEATHER_API_KEY)}`
-          );
-          const day = data.days?.[0] || {};
-          const { tempmax, tempmin, temp, conditions, icon } = day;
-          return { display: city.display, state: city.state, timezone: data.timezone, tempmax, tempmin, temp, conditions, icon };
-        })
-      ),
-    }))
+    respond(req, res, 'weather', 30 * MINUTE, async () => {
+      // One at a time: the weather provider answers 429 to parallel requests on this plan.
+      const cities = [];
+      const deadline = Date.now() + WEATHER_BUDGET;
+      for (const city of CITIES) {
+        const left = deadline - Date.now();
+        if (left <= 0) throw Object.assign(new Error('upstream request failed'), { reason: 'weather budget spent' });
+        const data = await getJson(
+          `https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${encodeURIComponent(city.name)}/today?unitGroup=us&include=days&contentType=json&key=${encodeURIComponent(env.WEATHER_API_KEY)}`,
+          undefined,
+          Math.min(8000, left)
+        );
+        const { tempmax, tempmin, temp, conditions, icon } = data.days?.[0] || {};
+        cities.push({ display: city.display, state: city.state, timezone: data.timezone, tempmax, tempmin, temp, conditions, icon });
+      }
+      return { cities };
+    })
   );
 
   function tmdb(route, build) {

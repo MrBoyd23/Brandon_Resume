@@ -12,6 +12,7 @@ function site(overrides = {}) {
     '/experience': page(html('index-AAAAAAAA')),
     '/assets/index-AAAAAAAA.js': js('import("./ansible-BBBBBBBB.js")'),
     '/assets/ansible-BBBBBBBB.js': js('fetch("https://api.github.com/repos/o/r")'),
+    '/relay.php?path=/health': { status: 200, type: 'application/json', body: '{"status":"ready"}' },
     ...overrides,
   };
   return async path => files[path.replace(/\?cb=\d+/, '?fresh')] || page(html('index-AAAAAAAA'));
@@ -29,6 +30,7 @@ test.each([
   ['public-config', { '/assets/ansible-BBBBBBBB.js': js('const u="undefined/repos/undefined/contents"') }],
   ['secrets', { '/assets/ansible-BBBBBBBB.js': js(`const q="${secret}"`) }],
   ['leaked-files', { [`/${LEAKED_FILES[0]}`]: js('x') }],
+  ['relay', { '/relay.php?path=/health': page('<?php') }],
   ['stale-home', { '/?fresh': page(html('index-CCCCCCCC')), '/assets/index-CCCCCCCC.js': js('') }],
 ])('%s fails when broken', async (check, overrides) => {
   const found = await failures(overrides);
