@@ -14,7 +14,8 @@ function relayUrl(path) {
 
 async function parse(res) {
   // A host without the backend answers with the app's own HTML and status 200.
-  if (!res.ok || !isJson(res)) throw new Error(`API request failed (${res.status})`);
+  if (!res.ok || !isJson(res))
+    throw Object.assign(new Error(`API request failed (${res.status})`), { status: res.status });
   return res.json();
 }
 
@@ -33,7 +34,9 @@ export async function apiPost(path, body) {
     body: JSON.stringify(body),
   };
   const res = await fetch(apiUrl(path), init);
-  // As in apiGet. Only a non-JSON answer is retried, so a backend that got the message never gets it twice.
-  if (!isJson(res) && path === '/api/contact') return parse(await fetch(relayUrl(path), init));
+  // As in apiGet. A gateway error page (5xx) is not retried: the backend may still be sending,
+  // and a message must never go twice.
+  if (!isJson(res) && res.status < 500 && path === '/api/contact')
+    return parse(await fetch(relayUrl(path), init));
   return parse(res);
 }

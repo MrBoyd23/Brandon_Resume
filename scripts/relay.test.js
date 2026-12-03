@@ -38,6 +38,7 @@ function relay_verify_captcha($secret, $token) {
 function relay_send_mail($config, $message) {
     if (strpos($message, 'Subject: ') === false) { return 'no subject'; }
     file_put_contents('${mailLog}', json_encode([$config['CONTACT_RECIPIENT'], $message]) . "\\n", FILE_APPEND);
+    if (strpos($config['SMTP_USER'], 'slow') === 0) { return 'smtp error 28'; }
     return strpos($config['SMTP_USER'], 'broken') === 0 ? 'smtp status 535' : null;
 }
 `);
@@ -240,6 +241,14 @@ test('reports a failed send and logs no secret or message', async () => {
   expect((await post(form)).status).toBe(500);
   expect(log).toContain('smtp status 535');
   expect(log).not.toMatch(/test-mail-password|test-captcha-secret|Ada Lovelace/);
+});
+
+test('says so when the mail server is too slow', async () => {
+  writeSecrets(KEY, TOKEN, { ...MAIL, SMTP_USER: 'slow@example.test' });
+  const res = await post(form);
+  expect(res.status).toBe(504);
+  expect(JSON.parse(res.body).error).toMatch(/took too long/i);
+  expect(log).toContain('smtp error 28');
 });
 
 test('is unavailable until the mail settings are filled in', async () => {

@@ -63,3 +63,15 @@ test('has no attachment field', () => {
   render(<ContactForm />);
   expect(document.querySelector('input[type="file"]')).toBeNull();
 });
+
+test.each(['application/json', 'text/html'])(
+  'a timeout (%s) says the mail server was too slow',
+  async (type) => {
+    answer('{"error":"x"}', 504, type);
+    render(<ContactForm />);
+    fill();
+    await screen.findByText(/took too long/i);
+    expect(screen.queryByText(/message sent/i)).toBeNull();
+    expect(screen.getByLabelText(/full name/i).value).toBe('Ada');
+  }
+);

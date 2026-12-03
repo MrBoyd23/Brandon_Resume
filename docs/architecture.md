@@ -90,7 +90,7 @@ Located in `server/`; its dependencies are in the root `package.json` (one lockf
 | `/api/health/live`, `/api/health/ready` (also `/health/*`) | GET | Liveness and readiness; `ready` names missing variables. `/api/health/ready` is the address monitored on the LAN (`docs/ci-workflows.md`) |
 | `/api/weather` | GET | Weather for five fixed cities (30-minute cache) |
 | `/api/tmdb/...` | GET | Allowlisted TMDB lookups only (10-minute cache) |
-| `/api/contact` | POST | Contact form — reCAPTCHA check, then SMTP |
+| `/api/contact` | POST | Contact form — reCAPTCHA check, then SMTP; waits up to 45 s for the mail server and answers 504 if it times out (nginx needs a longer read timeout for this path) |
 | `/q/:slug` | GET | QR code redirect with scan analytics logging |
 | `/api/qr/stats` | GET | QR scan summary; needs `Authorization: Bearer $QR_STATS_TOKEN` |
 
@@ -112,7 +112,7 @@ The public host has no Node backend. There `/api/...` answers with the app's HTM
 `src/lib/api.js` retries weather, TMDB and contact calls against `public/relay.php`
 (`relay.php?path=/weather`, `?path=/tmdb/...`, `?path=/contact`, `?path=/health`). The relay mirrors
 `server/routes/proxy.js` (allowlist) and `server/routes/contact.js` (validation, reCAPTCHA, mail);
-change them together. It limits requests, caches lookups, sends mail over SMTP with TLS required and
+change them together. It limits requests, caches lookups, sends mail over SMTP with TLS required (waiting up to 45 s, 504 on timeout; `SMTP_PORT` 465 or 587) and
 writes one JSON error line per failure to the host's PHP error log. `?path=/health` names the first
 problem (for example `key_file_not_found` or `key_file_incomplete`), never a path or value.
 

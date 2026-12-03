@@ -21,7 +21,7 @@ const ContactForm = () => {
     const [formData, setFormData] = useState(INITIAL_FORM);
     const [captchaToken, setCaptchaToken] = useState('');
     const [submitting, setSubmitting] = useState(false);
-    const [submitStatus, setSubmitStatus] = useState(null); // 'success' | 'error' | 'nocaptcha'
+    const [submitStatus, setSubmitStatus] = useState(null); // 'success' | 'error' | 'timeout' | 'nocaptcha'
     const captchaRef = useRef(null);
 
     const handleChange = (e) => {
@@ -50,7 +50,7 @@ const ContactForm = () => {
             setSubmitStatus('success');
         } catch (error) {
             console.error('Error submitting form:', error);
-            setSubmitStatus('error');
+            setSubmitStatus(error.status === 504 ? 'timeout' : 'error');
         } finally {
             // A reCAPTCHA token works once, whatever the outcome.
             captchaRef.current?.reset();
@@ -236,11 +236,16 @@ const ContactForm = () => {
                             </span>
                         </div>
                     )}
-                    {submitStatus === 'error' && (
+                    {(submitStatus === 'error' || submitStatus === 'timeout') && (
                         <div className={f.statusError} role="alert">
                             <span className={f.statusIcon}>⚠</span>
                             <span>
-                                <strong>Something went wrong.</strong><br />
+                                <strong>
+                                    {submitStatus === 'timeout'
+                                        ? 'The mail server took too long to answer.'
+                                        : 'Something went wrong.'}
+                                </strong><br />
+                                {submitStatus === 'timeout' && 'Your message may not have been delivered. '}
                                 Please try again or email me directly at{' '}
                                 <a href="mailto:flossmore@brandonaboyd.com" style={{ color: 'var(--accent-soft)' }}>
                                     flossmore@brandonaboyd.com
