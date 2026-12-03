@@ -1,6 +1,6 @@
 # Skill Page Guide
 
-How to create a new skill detail page. All 49 existing skill pages follow this pattern.
+How to create a new skill detail page. Most of the 45 skill pages follow this pattern.
 
 ## File Location
 
@@ -35,9 +35,9 @@ skillPage (wrapper)
 ## Minimal Example
 
 ```jsx
-import { useDocTitle } from '../../hooks/useDocTitle';
+import useDocTitle from '../../hooks/useDocTitle';
 import CodeBlock from './CodeBlock';
-import styles from '../css/SkillPage.module.css';
+import styles from '../../css/SkillPage.module.css';
 
 const exampleCode = `const greeting = "Hello, World!";
 console.log(greeting);`;
@@ -146,7 +146,7 @@ No route definition needed — App.js auto-generates the route from the config e
 All classes come from `src/css/SkillPage.module.css`. Import as:
 
 ```js
-import styles from '../css/SkillPage.module.css';
+import styles from '../../css/SkillPage.module.css';
 ```
 
 | Class | Element |
