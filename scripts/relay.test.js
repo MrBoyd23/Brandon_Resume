@@ -13,8 +13,15 @@ const calls = path.join(dir, 'calls.log');
 const secrets = path.join(dir, 'resume-secrets.php');
 const KEY = 'test-weather-key';
 const TOKEN = 'test-tmdb-token';
-const writeSecrets = (weather, token) =>
-  fs.writeFileSync(secrets, `<?php return ['WEATHER_API_KEY' => '${weather}', 'TMDB_ACCESS_TOKEN' => '${token}'];`);
+const MAIL = {
+  RECAPTCHA_SECRET_KEY: 'test-captcha-secret', SMTP_HOST: 'mail.example.test', SMTP_PORT: '465',
+  SMTP_USER: 'site@example.test', SMTP_PASS: 'test-mail-password', CONTACT_RECIPIENT: 'owner@example.test',
+};
+const mailLog = path.join(dir, 'mail.log');
+const writeSecrets = (weather, token, mail = MAIL) => {
+  const entries = Object.entries({ WEATHER_API_KEY: weather, TMDB_ACCESS_TOKEN: token, ...mail });
+  fs.writeFileSync(secrets, `<?php return [${entries.map(([k, v]) => `'${k}' => '${v}'`).join(', ')}];`);
+};
 
 fs.writeFileSync(path.join(dir, 'stub.php'), `<?php
 function relay_secrets_path() { return '${secrets}'; }
@@ -23,6 +30,15 @@ function relay_fetch($url, $headers, $timeout) {
     if (strpos($url, 'query=boom') !== false) { return [500, 'upstream said ' . $url]; }
     if (strpos($url, 'visualcrossing') !== false) { return [200, '{"timezone":"America/Phoenix","days":[{"temp":70,"icon":"rain","extra":1}]}']; }
     return [200, '{"results":[]}'];
+}
+function relay_verify_captcha($secret, $token) {
+    if ($token === 'down') { return [0, '']; }
+    return [200, json_encode(['success' => $token === 'good' && $secret === 'test-captcha-secret'])];
+}
+function relay_send_mail($config, $message) {
+    if (strpos($message, 'Subject: ') === false) { return 'no subject'; }
+    file_put_contents('${mailLog}', json_encode([$config['CONTACT_RECIPIENT'], $message]) . "\\n", FILE_APPEND);
+    return strpos($config['SMTP_USER'], 'broken') === 0 ? 'smtp status 535' : null;
 }
 `);
 
@@ -50,6 +66,7 @@ beforeAll(async () => {
 afterAll(() => { server?.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
 beforeEach(() => {
   fs.rmSync(calls, { force: true });
+  fs.rmSync(mailLog, { force: true });
   fs.rmSync(path.join(dir, 'resume-relay-cache'), { recursive: true, force: true });
   writeSecrets(KEY, TOKEN);
 });
@@ -64,9 +81,21 @@ test('health is ready when the secrets file is complete', async () => {
   expect(await get('path=/health')).toMatchObject({ status: 200, body: '{"status":"ready"}' });
 });
 
+test.each([
+  ['key_file_not_found', () => fs.rmSync(secrets)],
+  ['key_file_does_not_load', () => fs.writeFileSync(secrets, '<?php return [')],
+  ['key_file_incomplete', () => writeSecrets(KEY, TOKEN, {})],
+])('health names the problem %s without paths or values', async (reason, arrange) => {
+  arrange();
+  const res = await get('path=/health');
+  expect(res.status).toBe(503);
+  expect(JSON.parse(res.body)).toMatchObject({ status: 'not_ready', reason });
+  expect(res.body).not.toMatch(new RegExp(`${KEY}|${TOKEN}|resume-secrets|/`));
+});
+
 test.each([[KEY, ''], ['', TOKEN]])('health is not ready with a missing value', async (weather, token) => {
   writeSecrets(weather, token);
-  expect(await get('path=/health')).toMatchObject({ status: 503, body: '{"status":"not_ready"}' });
+  expect((await get('path=/health')).status).toBe(503);
 });
 
 test('answers 503 when the secrets file is absent', async () => {
@@ -157,6 +186,84 @@ test('limits how often weather can be asked for', async () => {
 
 test('the template holds no values', () => {
   const template = fs.readFileSync(path.join(root, 'public/resume-secrets.example.php'), 'utf8');
-  expect(template).toMatch(/'WEATHER_API_KEY' => ''/);
-  expect(template).toMatch(/'TMDB_ACCESS_TOKEN' => ''/);
+  for (const name of ['WEATHER_API_KEY', 'TMDB_ACCESS_TOKEN', 'RECAPTCHA_SECRET_KEY', 'SMTP_PASS', 'CONTACT_RECIPIENT']) {
+    expect(template).toMatch(new RegExp(`'${name}' => ''`));
+  }
+});
+
+const form = {
+  name: 'Ada Lovelace', email: 'ada@example.com', phone: '', subject: 'Hello', message: 'Line one\n.\nLine three',
+  inquiryType: 'General Request', captchaToken: 'good',
+};
+const post = (body, type = 'application/json') =>
+  get('path=/contact', { method: 'POST', headers: { 'Content-Type': type }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const mails = () => (fs.existsSync(mailLog) ? fs.readFileSync(mailLog, 'utf8').trim().split('\n').map(JSON.parse) : []);
+const decoded = message => Buffer.from(message.split('\r\n\r\n')[1], 'base64').toString();
+
+test('sends the contact mail after the captcha passes', async () => {
+  expect(await post(form)).toMatchObject({ status: 200, body: '{"ok":true}' });
+  const [[to, message]] = mails();
+  expect(to).toBe('owner@example.test');
+  const [head] = message.split('\r\n\r\n');
+  expect(head).toContain('From: "Contact Form" <site@example.test>');
+  expect(head).toContain('Reply-To: <ada@example.com>');
+  expect(decoded(message)).toContain('Name: Ada Lovelace');
+  expect(decoded(message)).toContain('Line one\n.\nLine three');
+});
+
+test.each([
+  { name: '' }, { name: 'a\r\nBcc: x@example.com' }, { subject: 'a\nb' }, { email: 'a@b' }, { email: 'a@b.co>,x@y.co' },
+  { message: 'm'.repeat(1201) }, { inquiryType: 'Spam' }, { captchaToken: '' }, { name: ['a'] },
+])('refuses an invalid form: %j', async change => {
+  expect((await post({ ...form, ...change })).status).toBe(400);
+  expect(mails()).toEqual([]);
+});
+
+test('a name cannot add mail headers', async () => {
+  await post({ ...form, name: 'Zoë "the" <x@y.co>' });
+  const [head] = mails()[0][1].split('\r\n\r\n');
+  expect(head).not.toContain('x@y.co');
+});
+
+test('refuses a failed captcha', async () => {
+  expect((await post({ ...form, captchaToken: 'bad' })).status).toBe(400);
+  expect(mails()).toEqual([]);
+});
+
+test('reports an unreachable captcha service', async () => {
+  expect((await post({ ...form, captchaToken: 'down' })).status).toBe(502);
+  expect(mails()).toEqual([]);
+});
+
+test('reports a failed send and logs no secret or message', async () => {
+  writeSecrets(KEY, TOKEN, { ...MAIL, SMTP_USER: 'broken@example.test' });
+  expect((await post(form)).status).toBe(500);
+  expect(log).toContain('smtp status 535');
+  expect(log).not.toMatch(/test-mail-password|test-captcha-secret|Ada Lovelace/);
+});
+
+test('is unavailable until the mail settings are filled in', async () => {
+  writeSecrets(KEY, TOKEN, {});
+  expect((await post(form)).status).toBe(503);
+});
+
+test.each([['text/plain'], ['application/x-www-form-urlencoded']])('refuses a %s post, which another site could forge', async type => {
+  expect((await post(form, type)).status).toBe(415);
+  expect(mails()).toEqual([]);
+});
+
+test('refuses an oversized body and reading the contact route', async () => {
+  expect((await post(`{"x":"${'a'.repeat(20000)}"}`)).status).toBe(413);
+  expect((await get('path=/contact')).status).toBe(405);
+});
+
+test('limits how much mail one address can send', async () => {
+  const statuses = [];
+  for (let i = 0; i < 6; i += 1) statuses.push((await post(form)).status);
+  expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+});
+
+test('failed attempts do not use up the mail allowance', async () => {
+  for (let i = 0; i < 8; i += 1) await post({ ...form, captchaToken: 'bad' });
+  expect((await post(form)).status).toBe(200);
 });

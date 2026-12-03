@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import ReCAPTCHA from 'react-google-recaptcha';
 import f from '../../css/HTML.module.css';
 import styles from '../../css/SkillPage.module.css';
 import useDocTitle from '../../hooks/useDocTitle';
+import { apiPost } from '../../lib/api';
 
 const MAX_MESSAGE = 1200;
 
@@ -13,7 +14,6 @@ const INITIAL_FORM = {
     subject: '',
     message: '',
     inquiryType: 'Praise Submission',
-    attachment: null,
 };
 
 const ContactForm = () => {
@@ -22,17 +22,11 @@ const ContactForm = () => {
     const [captchaToken, setCaptchaToken] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [submitStatus, setSubmitStatus] = useState(null); // 'success' | 'error' | 'nocaptcha'
-    const [fileName, setFileName] = useState('');
+    const captchaRef = useRef(null);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
-    };
-
-    const handleFile = (e) => {
-        const file = e.target.files[0];
-        setFormData(prev => ({ ...prev, attachment: file || null }));
-        setFileName(file ? file.name : '');
     };
 
     const msgLen = formData.message.length;
@@ -51,17 +45,16 @@ const ContactForm = () => {
         setSubmitStatus(null);
 
         try {
-            // TODO: wire to real API endpoint when backend is ready
-            console.log('Form submitted:', formData);
-            await new Promise(r => setTimeout(r, 800)); // simulate network
+            await apiPost('/api/contact', { ...formData, captchaToken });
             setFormData(INITIAL_FORM);
-            setFileName('');
-            setCaptchaToken('');
             setSubmitStatus('success');
         } catch (error) {
             console.error('Error submitting form:', error);
             setSubmitStatus('error');
         } finally {
+            // A reCAPTCHA token works once, whatever the outcome.
+            captchaRef.current?.reset();
+            setCaptchaToken('');
             setSubmitting(false);
         }
     };
@@ -215,32 +208,12 @@ const ContactForm = () => {
                                 {msgLen} / {MAX_MESSAGE}
                             </span>
                         </div>
-
-                        {/* File attachment */}
-                        <div className={f.formGroup}>
-                            <label htmlFor="attachment">
-                                Attachment{' '}
-                                <span style={{ color: '#555', fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>
-                                    (optional — pdf, doc, image)
-                                </span>
-                            </label>
-                            <div className={f.fileWrapper}>
-                                <span className={f.fileIcon}>📎</span>
-                                <input
-                                    type="file"
-                                    id="attachment"
-                                    name="attachment"
-                                    onChange={handleFile}
-                                    accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"
-                                />
-                            </div>
-                            {fileName && <span className={f.fileName}>✓ {fileName}</span>}
-                        </div>
                     </fieldset>
 
                     {/* ── reCAPTCHA ── */}
                     <div className={f.captchaRow}>
                         <ReCAPTCHA
+                            ref={captchaRef}
                             sitekey={import.meta.env.REACT_APP_RECAPTCHA_SITE_KEY}
                             onChange={setCaptchaToken}
                             onExpired={() => setCaptchaToken('')}

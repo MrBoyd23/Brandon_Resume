@@ -44,7 +44,7 @@ The gate also needs `php` on PATH (for `php -l` and the relay tests).
 | `one-lockfile` | A second lockfile appeared; the deploy installs only the root one |
 | `build-leaves-tree-clean` | The build edits a tracked file, which blocks the next deploy (`dirty_tree`) |
 | `relay-syntax` | A PHP file in `public/` does not parse, or `php` is missing |
-| `relay` | The public relay is shown as text, cannot read its key file, or lacks curl or a writable folder |
+| `relay` | The public relay is shown as text, its key file is missing or incomplete, or it lacks curl or a writable folder; open `relay.php?path=/health` for the reason |
 | `server-smoke` | The backend does not start or answer its health and QR routes |
 | `nginx-config` | `deploy/nginx.conf` has a syntax error (the live server config is managed separately) |
 | `dependency-audit` | An npm advisory of any severity |

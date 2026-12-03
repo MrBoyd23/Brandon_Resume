@@ -6,7 +6,7 @@ export function apiUrl(path) {
 
 const isJson = (res) => (res.headers.get('content-type') || '').includes('application/json');
 
-// public/relay.php answers the weather and TMDB lookups on the public host.
+// public/relay.php answers the weather, TMDB and contact calls on the public host.
 function relayUrl(path) {
   const [route, query] = path.replace(/^\/api/, '').split('?');
   return `/relay.php?path=${encodeURIComponent(route)}${query ? `&${query}` : ''}`;
@@ -18,10 +18,6 @@ async function parse(res) {
   return res.json();
 }
 
-async function request(path, init) {
-  return parse(await fetch(apiUrl(path), init));
-}
-
 export async function apiGet(path) {
   const res = await fetch(apiUrl(path));
   // Anything but JSON means there is no backend here (a backend always answers in JSON).
@@ -30,9 +26,14 @@ export async function apiGet(path) {
   return parse(res);
 }
 
-export const apiPost = (path, body) =>
-  request(path, {
+export async function apiPost(path, body) {
+  const init = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  });
+  };
+  const res = await fetch(apiUrl(path), init);
+  // As in apiGet. Only a non-JSON answer is retried, so a backend that got the message never gets it twice.
+  if (!isJson(res) && path === '/api/contact') return parse(await fetch(relayUrl(path), init));
+  return parse(res);
+}

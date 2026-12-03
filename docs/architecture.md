@@ -107,15 +107,21 @@ Pages call the API through `src/lib/api.js`. `npm run build` ends with
 ## Public host relay
 
 The public host has no Node backend. There `/api/...` answers with the app's HTML, so
-`src/lib/api.js` retries weather and TMDB lookups against `public/relay.php`
-(`relay.php?path=/weather`, `?path=/tmdb/...`, `?path=/health`). The relay mirrors the allowlist in
-`server/routes/proxy.js`; change them together. It limits requests, caches answers and writes one
-JSON error line per failure to the host's PHP error log.
+`src/lib/api.js` retries weather, TMDB and contact calls against `public/relay.php`
+(`relay.php?path=/weather`, `?path=/tmdb/...`, `?path=/contact`, `?path=/health`). The relay mirrors
+`server/routes/proxy.js` (allowlist) and `server/routes/contact.js` (validation, reCAPTCHA, mail);
+change them together. It limits requests, caches lookups, sends mail over SMTP with TLS required and
+writes one JSON error line per failure to the host's PHP error log. `?path=/health` names the first
+problem (for example `key_file_not_found` or `key_file_incomplete`), never a path or value.
+
+`/q/:slug` QR links are forwarded by `src/components/QrRedirect.js` only when `REACT_APP_API_BASE`
+names a separate API host; without it the page says the link is unavailable. On the LAN, nginx sends
+`/q/` to the backend.
 
 | Keys live in | Used by |
 |---|---|
 | `/etc/resume/resume.env` on the production server | the Node backend (LAN) |
-| `/home/<account>/resume-secrets.php` on the public host, outside `public_html`, mode 600 | `relay.php` |
+| `/home/<account>/resume-secrets.php` on the public host, outside `public_html`, mode 600 (keys and mail settings) | `relay.php` |
 
 To set up the public file, copy `public/resume-secrets.example.php` there and fill it in on that
 host. The relay keeps its cache in `resume-relay-cache/` beside it. When a key changes, change both files.
