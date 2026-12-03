@@ -75,3 +75,18 @@ test('does not use the relay when the backend answers with an error', async () =
   await expect(apiGet('/api/weather')).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+test('sends the contact form through the relay when the host has no backend', async () => {
+  hosts(() => json('{"ok":true}'));
+  await expect(apiPost('/api/contact', { name: 'a' })).resolves.toEqual({ ok: true });
+  const [url, init] = fetch.mock.calls[1];
+  expect(url).toBe('/relay.php?path=%2Fcontact');
+  expect(init.method).toBe('POST');
+  expect(JSON.parse(init.body)).toEqual({ name: 'a' });
+});
+
+test('does not send a message twice when the backend answers with an error', async () => {
+  reply('{"error":"x"}', 500);
+  await expect(apiPost('/api/contact', {})).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

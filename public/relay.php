@@ -1,10 +1,11 @@
 <?php
 /**
- * Weather and TMDB relay for the public host, which has no Node backend.
+ * Weather, TMDB and contact-form relay for the public host, which has no Node backend.
  *
- * Call as relay.php?path=/weather, ?path=/tmdb/... or ?path=/health. It mirrors server/routes/proxy.js:
- * fixed, allowlisted lookups only. The keys are read from resume-secrets.php, two folders above this
- * file (outside the public web folder); see public/resume-secrets.example.php.
+ * Call as relay.php?path=/weather, ?path=/tmdb/..., ?path=/contact (POST, JSON) or ?path=/health. It
+ * mirrors server/routes/proxy.js (fixed, allowlisted lookups only) and server/routes/contact.js. Keys
+ * and mail settings are read from resume-secrets.php, two folders above this file (outside the public
+ * web folder); see public/resume-secrets.example.php.
  *
  * Functions guarded by function_exists() are replaced by the tests (scripts/relay.test.js).
  */
@@ -18,8 +19,15 @@ const RELAY_CITIES = [
     ['Chicago,IL', 'Chicago', 'IL'],
     ['New York,NY', 'New York', 'NY'],
 ];
-const RELAY_LIMITS = ['weather' => 60, 'tmdb' => 300]; // requests per address per window
-const RELAY_WINDOW = 600;
+// [requests per address, window in seconds]. "mail" counts only messages whose captcha passed.
+const RELAY_LIMITS = ['weather' => [60, 600], 'tmdb' => [300, 600], 'attempt' => [30, 3600], 'mail' => [5, 3600]];
+const RELAY_MAX_BODY = 16384;
+const RELAY_REQUIRED = [
+    'WEATHER_API_KEY', 'TMDB_ACCESS_TOKEN', 'RECAPTCHA_SECRET_KEY', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'CONTACT_RECIPIENT',
+];
+const RELAY_MAIL = ['RECAPTCHA_SECRET_KEY', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'CONTACT_RECIPIENT'];
+const RELAY_INQUIRIES = ['Praise Submission', 'Technical', 'Resume Inquiry', 'General Request'];
+const RELAY_FIELDS = ['name' => [1, 100], 'email' => [3, 254], 'phone' => [0, 30], 'subject' => [0, 150], 'message' => [1, 1200]];
 const RELAY_BACKOFF = 30;
 const RELAY_WEATHER_BUDGET = 25;
 const RELAY_MAX_CACHE_FILES = 500;
@@ -47,6 +55,57 @@ if (!function_exists('relay_fetch')) {
         $status = $body === false ? 0 : curl_getinfo($curl, CURLINFO_HTTP_CODE);
         curl_close($curl);
         return [$status, $body === false ? '' : $body];
+    }
+}
+
+if (!function_exists('relay_verify_captcha')) {
+    /** Returns [status, body] from Google's verification service. */
+    function relay_verify_captcha($secret, $token)
+    {
+        $curl = curl_init('https://www.google.com/recaptcha/api/siteverify');
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POSTFIELDS => http_build_query(['secret' => $secret, 'response' => $token]),
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        ]);
+        $body = curl_exec($curl);
+        $status = $body === false ? 0 : curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        curl_close($curl);
+        return [$status, $body === false ? '' : $body];
+    }
+}
+
+if (!function_exists('relay_send_mail')) {
+    /** Sends over authenticated SMTP with TLS required. Returns null, or a reason safe to log. */
+    function relay_send_mail($config, $message)
+    {
+        $port = (int) ($config['SMTP_PORT'] ?? 0) ?: 465;
+        if (!preg_match('/\A[A-Za-z0-9.-]+\z/', $config['SMTP_HOST'])) {
+            return 'invalid mail host';
+        }
+        $stream = fopen('php://temp', 'r+');
+        fwrite($stream, $message);
+        rewind($stream);
+        $curl = curl_init(($port === 465 ? 'smtps' : 'smtp') . '://' . $config['SMTP_HOST'] . ':' . $port);
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_USERNAME => $config['SMTP_USER'],
+            CURLOPT_PASSWORD => $config['SMTP_PASS'],
+            CURLOPT_USE_SSL => CURLUSESSL_ALL,
+            CURLOPT_MAIL_FROM => '<' . $config['SMTP_USER'] . '>',
+            CURLOPT_MAIL_RCPT => ['<' . $config['CONTACT_RECIPIENT'] . '>'],
+            CURLOPT_UPLOAD => true,
+            CURLOPT_INFILE => $stream,
+            CURLOPT_INFILESIZE => strlen($message),
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_PROTOCOLS => CURLPROTO_SMTP | CURLPROTO_SMTPS,
+        ]);
+        $sent = curl_exec($curl) !== false;
+        $reason = $sent ? null : 'smtp error ' . curl_errno($curl);
+        curl_close($curl);
+        fclose($stream);
+        return $reason;
     }
 }
 
@@ -80,11 +139,15 @@ function relay_log($path, $reason)
     ]));
 }
 
+/** Returns [values, problem]; problem is null when the file loaded. */
 function relay_secrets()
 {
     $file = relay_secrets_path();
+    if (!file_exists($file)) {
+        return [[], 'key_file_not_found'];
+    }
     if (!is_readable($file)) {
-        return [];
+        return [[], 'key_file_not_readable'];
     }
     // A file without its opening tag would be printed, keys and all, so any output is thrown away.
     ob_start();
@@ -96,7 +159,37 @@ function relay_secrets()
     } finally {
         ob_end_clean();
     }
-    return is_array($values) ? $values : [];
+    return is_array($values) ? [$values, null] : [[], 'key_file_does_not_load'];
+}
+
+function relay_missing($secrets, $names)
+{
+    return array_values(array_filter($names, function ($name) use ($secrets) {
+        return (string) ($secrets[$name] ?? '') === '';
+    }));
+}
+
+/** Names the first problem. Setting names are public (see the template); paths and values never appear. */
+function relay_health($secrets, $problem)
+{
+    $missing = relay_missing($secrets, RELAY_REQUIRED);
+    if ($problem === null && $missing) {
+        $problem = 'key_file_incomplete';
+    }
+    if ($problem === null && !function_exists('curl_init')) {
+        $problem = 'curl_missing';
+    }
+    if ($problem === null && relay_cache_dir() === null) {
+        $problem = 'cache_folder_not_writable';
+    }
+    if ($problem === null) {
+        return relay_send(200, json_encode(['status' => 'ready']));
+    }
+    $report = ['status' => 'not_ready', 'reason' => $problem];
+    if ($problem === 'key_file_incomplete') {
+        $report['missing'] = $missing;
+    }
+    return relay_send(503, json_encode($report));
 }
 
 /** Private working folder beside the secrets file, never inside the web folder. */
@@ -116,17 +209,18 @@ function relay_allowed($dir, $bucket)
     $all = json_decode(stream_get_contents($handle), true) ?: [];
     $now = time();
     $all = array_filter($all, function ($entry) use ($now) {
-        return $now - $entry[0] < RELAY_WINDOW;
+        return $now - $entry[0] < ($entry[2] ?? 0);
     });
+    list($limit, $window) = RELAY_LIMITS[$bucket];
     $key = $bucket . ':' . hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '');
-    $entry = $all[$key] ?? [$now, 0];
+    $entry = $all[$key] ?? [$now, 0, $window];
     $entry[1]++;
     $all[$key] = $entry;
     ftruncate($handle, 0);
     rewind($handle);
     fwrite($handle, json_encode($all));
     fclose($handle);
-    return $entry[1] <= RELAY_LIMITS[$bucket];
+    return $entry[1] <= $limit;
 }
 
 /** Searches make the key space open ended, so the oldest answers are dropped past a fixed count. */
@@ -231,25 +325,120 @@ function relay_tmdb_target($route, $query)
     return null;
 }
 
+/** The cleaned form, or null. Mirrors validate() in server/routes/contact.js. */
+function relay_form($body)
+{
+    $clean = [];
+    foreach (RELAY_FIELDS as $field => list($min, $max)) {
+        $value = $body[$field] ?? '';
+        if (!is_string($value) || ($length = preg_match_all('/./us', $value)) === false) {
+            return null;
+        }
+        // Only the message may span lines; anything else could end up in a mail header.
+        if ($length > $max || preg_match_all('/./us', trim($value)) < $min || ($field !== 'message' && preg_match('/[\r\n]/', $value))) {
+            return null;
+        }
+        $clean[$field] = trim($value);
+    }
+    $token = $body['captchaToken'] ?? null;
+    if (!preg_match('/\A[^\s@<>,;\x00-\x1F]+@[^\s@<>,;\x00-\x1F]+\.[^\s@<>,;\x00-\x1F]+\z/u', $clean['email'])
+        || !in_array($body['inquiryType'] ?? null, RELAY_INQUIRIES, true)
+        || !is_string($token) || $token === '' || strlen($token) > 4096) {
+        return null;
+    }
+    return $clean + ['inquiryType' => $body['inquiryType'], 'captchaToken' => $token];
+}
+
+/** Encoded words keep visitor text from being read as header syntax, and keep lines short. */
+function relay_header_text($text)
+{
+    preg_match_all('/.{1,10}/us', $text, $parts);
+    return implode("\r\n ", array_map(function ($part) {
+        return '=?UTF-8?B?' . base64_encode($part) . '?=';
+    }, $parts[0]));
+}
+
+function relay_message($config, $form)
+{
+    $text = "Name: {$form['name']}\nEmail: {$form['email']}\nPhone: {$form['phone']}\nSubject: {$form['subject']}\n\nMessage:\n{$form['message']}";
+    $domain = substr(strrchr($config['SMTP_USER'], '@') ?: '@localhost', 1);
+    $headers = [
+        'Date: ' . gmdate('r'),
+        'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . $domain . '>',
+        'From: "Contact Form" <' . $config['SMTP_USER'] . '>',
+        'To: <' . $config['CONTACT_RECIPIENT'] . '>',
+        'Reply-To: <' . $form['email'] . '>',
+        'Subject: ' . relay_header_text("New {$form['inquiryType']} Inquiry from {$form['name']}"),
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+    ];
+    return implode("\r\n", $headers) . "\r\n\r\n" . chunk_split(base64_encode($text), 76, "\r\n");
+}
+
+function relay_contact($secrets)
+{
+    // A JSON content type cannot be sent by a plain form on another site.
+    if (stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) {
+        return relay_error(415, 'Send JSON');
+    }
+    $raw = file_get_contents('php://input', false, null, 0, RELAY_MAX_BODY + 1);
+    if (strlen($raw) > RELAY_MAX_BODY) {
+        return relay_error(413, 'Message too large');
+    }
+    $dir = relay_cache_dir();
+    if (relay_missing($secrets, RELAY_MAIL) || $dir === null) {
+        relay_log('/contact', $dir === null ? 'cache folder not writable' : 'mail not configured');
+        return relay_error(503, 'Contact form is not configured');
+    }
+    if (!relay_allowed($dir, 'attempt')) {
+        return relay_error(429, 'Too many requests');
+    }
+    $body = json_decode($raw, true);
+    $form = is_array($body) ? relay_form($body) : null;
+    if ($form === null) {
+        return relay_error(400, 'Please check the form fields');
+    }
+    list($status, $answer) = relay_verify_captcha($secrets['RECAPTCHA_SECRET_KEY'], $form['captchaToken']);
+    if ($status !== 200) {
+        relay_log('/contact', "captcha service status $status");
+        return relay_error(502, 'CAPTCHA service unavailable');
+    }
+    if ((json_decode($answer, true)['success'] ?? false) !== true) {
+        return relay_error(400, 'CAPTCHA verification failed');
+    }
+    if (!relay_allowed($dir, 'mail')) {
+        return relay_error(429, 'Too many requests');
+    }
+    $failure = relay_send_mail($secrets, relay_message($secrets, $form));
+    if ($failure !== null) {
+        relay_log('/contact', $failure);
+        return relay_error(500, 'Failed to send message');
+    }
+    return relay_send(200, json_encode(['ok' => true]));
+}
+
 function relay_run()
 {
     ini_set('display_errors', '0'); // a broken secrets file must not print paths to visitors
-    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
-        header('Allow: GET');
-        return relay_error(405, 'Method not allowed');
-    }
     $route = $_GET['path'] ?? null;
     if (!is_string($route)) {
         return relay_error(400, 'Invalid request');
     }
-    $secrets = relay_secrets();
+    $method = $route === '/contact' ? 'POST' : 'GET';
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== $method) {
+        header("Allow: $method");
+        return relay_error(405, 'Method not allowed');
+    }
+    list($secrets, $problem) = relay_secrets();
+    if ($route === '/health') {
+        return relay_health($secrets, $problem);
+    }
+    if ($route === '/contact') {
+        return relay_contact($secrets);
+    }
     $weather = (string) ($secrets['WEATHER_API_KEY'] ?? '');
     $token = (string) ($secrets['TMDB_ACCESS_TOKEN'] ?? '');
-
-    if ($route === '/health') {
-        $ready = $weather !== '' && $token !== '' && function_exists('curl_init') && relay_cache_dir() !== null;
-        return relay_send($ready ? 200 : 503, json_encode(['status' => $ready ? 'ready' : 'not_ready']));
-    }
 
     if ($route === '/weather') {
         $bucket = 'weather';
