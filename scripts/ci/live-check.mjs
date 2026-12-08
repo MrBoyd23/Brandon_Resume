@@ -4,7 +4,7 @@ import { finish, isMain, result } from './report.mjs';
 
 const SITE = process.env.SITE_URL || 'https://resume.brandonaboyd.com';
 // Old build files that carried API keys; they must stop being served.
-export const LEAKED_FILES = ['assets/api-CrSFXI2L.js', 'assets/api-CHNl2cvm.js'];
+export const LEAKED_FILES = ['assets/api-DrFq09M-.js', 'assets/api-CrSFXI2L.js', 'assets/api-CHNl2cvm.js'];
 const SECRET_SHAPES = [
   ['token', /eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}/],
   ['api-key', /["'`](?:[0-9a-f]{32}|[A-Z0-9]{25})["'`]/],

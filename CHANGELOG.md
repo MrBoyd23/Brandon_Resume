@@ -4,6 +4,11 @@ Major changes to the site, newest first. Dates are Arizona time; numbers are pul
 to `main` deploys, so a merged entry was shipped. Commit history was rewritten on 2026-12-02, so
 commit IDs from before then differ from older references.
 
+## 2026-12-08
+
+### Fixed
+- The public check now also fails while the third old build file (`assets/api-DrFq09M-.js`) is still downloadable
+
 ## 2026-12-02
 
 ### Fixed after release
