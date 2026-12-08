@@ -29,13 +29,17 @@ test.each([
   ['chunks', { '/assets/ansible-BBBBBBBB.js': page('<html>') }],
   ['public-config', { '/assets/ansible-BBBBBBBB.js': js('const u="undefined/repos/undefined/contents"') }],
   ['secrets', { '/assets/ansible-BBBBBBBB.js': js(`const q="${secret}"`) }],
-  ['leaked-files', { [`/${LEAKED_FILES[0]}`]: js('x') }],
   ['relay', { '/relay.php?path=/health': page('<?php') }],
   ['stale-home', { '/?fresh': page(html('index-CCCCCCCC')), '/assets/index-CCCCCCCC.js': js('') }],
 ])('%s fails when broken', async (check, overrides) => {
   const found = await failures(overrides);
   expect(found.map(r => r.check)).toContain(check);
   expect(JSON.stringify(found)).not.toContain(secret);
+});
+
+test.each(LEAKED_FILES)('leaked-files fails when %s is still served', async file => {
+  const found = await failures({ [`/${file}`]: js('x') });
+  expect(found.map(r => r.check)).toContain('leaked-files');
 });
 
 // The public host serves files only; the backend is checked on the LAN. See docs/ci-workflows.md.
