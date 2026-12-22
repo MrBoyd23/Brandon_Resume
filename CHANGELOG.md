@@ -4,6 +4,13 @@ Major changes to the site, newest first. Dates are Arizona time; numbers are pul
 to `main` deploys, so a merged entry was shipped. Commit history was rewritten on 2026-12-02, so
 commit IDs from before then differ from older references.
 
+## 2026-12-21
+
+### Fixed
+- The weekly security checks pass again: two build and test tool dependencies (`semver`, and `jsdom`
+  with its `parse5`) were updated to clear new advisories (#33 and this change). Nothing the site
+  ships to visitors was affected
+
 ## 2026-12-08
 
 ### Fixed
