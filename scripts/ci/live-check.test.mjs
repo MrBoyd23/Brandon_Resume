@@ -28,6 +28,7 @@ test.each([
   ['page-status', { '/experience': { status: 500, type: 'text/html', body: '' } }],
   ['chunks', { '/assets/ansible-BBBBBBBB.js': page('<html>') }],
   ['public-config', { '/assets/ansible-BBBBBBBB.js': js('const u="undefined/repos/undefined/contents"') }],
+  ['public-config', { '/assets/index-AAAAAAAA.js': js('import("./ansible-BBBBBBBB.js");const h="https://github.com/undefined"') }],
   ['secrets', { '/assets/ansible-BBBBBBBB.js': js(`const q="${secret}"`) }],
   ['relay', { '/relay.php?path=/health': page('<?php') }],
   ['stale-home', { '/?fresh': page(html('index-CCCCCCCC')), '/assets/index-CCCCCCCC.js': js('') }],

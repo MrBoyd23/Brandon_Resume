@@ -7,6 +7,11 @@ const PUBLIC_NAMES = new Set([
   'REACT_APP_API_BASE', 'REACT_APP_GITHUB_USERNAME', 'REACT_APP_GITHUB_REPO', 'REACT_APP_GITHUB_API_BASE',
   'REACT_APP_GITHUB_RAW_BASE', 'REACT_APP_RECAPTCHA_SITE_KEY', 'REACT_APP_GA_MEASUREMENT_ID',
 ]);
+// Without these the site builds with "undefined" links (for example "https://github.com/undefined").
+// The build fails instead of shipping that. CI builds without a settings file, so it is skipped there.
+const REQUIRED_PUBLIC_NAMES = [
+  'REACT_APP_GITHUB_USERNAME', 'REACT_APP_GITHUB_REPO', 'REACT_APP_GITHUB_API_BASE', 'REACT_APP_GITHUB_RAW_BASE',
+];
 const SECRET_NAMES = [
   'WEATHER_API_KEY', 'TMDB_ACCESS_TOKEN', 'TMDB_API_KEY', 'RECAPTCHA_SECRET_KEY',
   'SMTP_PASS', 'DATATRACKER_TOKEN', 'QR_IP_SALT', 'QR_STATS_TOKEN',
@@ -68,6 +73,13 @@ function check({ srcDir, buildDir, env }) {
   return findings;
 }
 
+function missingPublicSettings(env) {
+  if (env.CI) return [];
+  return REQUIRED_PUBLIC_NAMES.filter(n => !(env[n] || '').trim()).map(
+    n => `${n} is missing or empty, so the build would ship "undefined" links; add it to the .env next to package.json`
+  );
+}
+
 if (require.main === module) {
   const root = path.resolve(__dirname, '..');
   const findings = check({
@@ -75,6 +87,7 @@ if (require.main === module) {
     buildDir: path.join(root, 'build'),
     env: loadEnv(root, process.env),
   });
+  findings.push(...missingPublicSettings(loadEnv(root, process.env)));
   if (findings.length) {
     console.error(`Bundle secret check failed:\n- ${findings.join('\n- ')}`);
     process.exit(1);
@@ -82,4 +95,4 @@ if (require.main === module) {
   console.log('Bundle secret check passed.');
 }
 
-module.exports = { check, loadEnv };
+module.exports = { check, loadEnv, missingPublicSettings };

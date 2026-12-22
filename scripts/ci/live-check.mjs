@@ -9,6 +9,9 @@ const SECRET_SHAPES = [
   ['token', /eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}/],
   ['api-key', /["'`](?:[0-9a-f]{32}|[A-Z0-9]{25})["'`]/],
 ];
+// A build made without its public settings bakes in "undefined": API paths such as "undefined/repos", or
+// a link such as "https://github.com/undefined".
+const PUBLIC_CONFIG_GAP = /["'`]undefined\/(?:repos|undefined)|https?:\/\/[^"'`\s]+\/undefined(?![\w$])/;
 const CHUNK = /(?:assets\/|\.\/)([A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.js)/g;
 const indexOf = html => html.match(/assets\/(index-[A-Za-z0-9_-]{8}\.js)/)?.[1];
 const isScript = res => res.status === 200 && res.type.includes('javascript');
@@ -53,7 +56,7 @@ export async function liveChecks(get) {
 
   await step('public-config', async () =>
     [...chunks]
-      .filter(([, body]) => /["'`]undefined\/(?:repos|undefined)/.test(body))
+      .filter(([, body]) => PUBLIC_CONFIG_GAP.test(body))
       .map(([name]) => `${name} was built without its public settings`)
   );
 

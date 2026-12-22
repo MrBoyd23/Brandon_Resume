@@ -108,7 +108,7 @@ Additional features:
 - DataTracker integration for error reporting and heartbeat (5-minute interval)
 
 Pages call the API through `src/lib/api.js`. `npm run build` ends with
-`scripts/check-bundle-secrets.js`, which fails the build if a secret could ship to browsers.
+`scripts/check-bundle-secrets.js`, which fails the build if a secret could ship to browsers. It also fails the build when the four `REACT_APP_GITHUB_*` public settings are missing or empty (skipped when `CI` is set), so a missing `.env` stops a deploy instead of shipping links such as `https://github.com/undefined`.
 
 ## Public host relay
 
