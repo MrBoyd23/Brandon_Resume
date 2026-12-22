@@ -50,7 +50,7 @@ The gate also needs `php` on PATH (for `php -l` and the relay tests).
 | `dependency-audit` | An npm advisory of any severity |
 | `lint-css`, `lint-format` | Lint debt rose above `.github/lint-baseline.json`; lower the numbers as debt is fixed |
 | `semgrep`, `gitleaks` | A code or secret finding; a leaked secret must be rotated, not just deleted |
-| `public-config` | The public build was made without its `REACT_APP_*` public settings |
+| `public-config` | The public build was made without its `REACT_APP_*` public settings: a script contains `undefined/repos`, or a link such as `https://github.com/undefined` |
 | `leaked-files` | Old files that carried API keys are still downloadable; delete them on the host |
 | `stale-home` | `/` serves an older build than a cache-busted request; purge the host cache |
 

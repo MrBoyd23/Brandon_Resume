@@ -4,6 +4,13 @@ Major changes to the site, newest first. Dates are Arizona time; numbers are pul
 to `main` deploys, so a merged entry was shipped. Commit history was rewritten on 2026-12-02, so
 commit IDs from before then differ from older references.
 
+## 2026-12-22
+
+### Fixed
+- The GitHub link in the menu showed `https://github.com/undefined` after a rebuild on the server ran without
+  its public settings file. The build now fails when the four GitHub settings are missing, and the weekly
+  public check also catches `undefined` in links (this change)
+
 ## 2026-12-21
 
 ### Fixed

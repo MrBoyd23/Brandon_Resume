@@ -2,7 +2,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { check, loadEnv } = require('./check-bundle-secrets');
+const { check, loadEnv, missingPublicSettings } = require('./check-bundle-secrets');
 
 function project({ src = '', built = '' }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
@@ -72,4 +72,27 @@ test('values are collected from every env file Vite reads', () => {
   fs.writeFileSync(path.join(root, '.env'), 'A=1\n');
   fs.writeFileSync(path.join(root, '.env.production.local'), 'REACT_APP_HIDDEN=zzzzzzzzzzzzzzzz\n');
   expect(loadEnv(root, {})).toMatchObject({ A: '1', REACT_APP_HIDDEN: 'zzzzzzzzzzzzzzzz' });
+});
+
+describe('missingPublicSettings', () => {
+  const all = {
+    REACT_APP_GITHUB_USERNAME: 'u', REACT_APP_GITHUB_REPO: 'u/r',
+    REACT_APP_GITHUB_API_BASE: 'https://api.github.com', REACT_APP_GITHUB_RAW_BASE: 'https://raw.githubusercontent.com',
+  };
+
+  test('passes when every required name has a value', () => {
+    expect(missingPublicSettings(all)).toEqual([]);
+  });
+
+  test.each(Object.keys(all))('fails and names %s when it is missing or blank', name => {
+    for (const bad of [undefined, '', '  ']) {
+      const found = missingPublicSettings({ ...all, [name]: bad });
+      expect(found).toHaveLength(1);
+      expect(found[0]).toContain(name);
+    }
+  });
+
+  test('is skipped in CI, which builds without a settings file', () => {
+    expect(missingPublicSettings({ CI: 'true' })).toEqual([]);
+  });
 });
